@@ -1,0 +1,2 @@
+module = "gno.land/r/ausd/mock_bridged/mock_weth"
+gno = "0.9"

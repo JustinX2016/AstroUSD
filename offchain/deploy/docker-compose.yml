@@ -1,0 +1,66 @@
+# aUSD Off-Chain Stack (Onyx Testnet / Mainnet)
+# 1. Copy .env.onyx.example to .env.onyx and set keeper key/address when ready.
+# 2. Keep all host ports bound to 127.0.0.1 behind a TLS reverse proxy (Caddy/Nginx).
+# 3. ausd-keeper defaults to -dry-run=true; mount a 0600 password file before live broadcast.
+services:
+  ausd-keeper:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: keeper
+    env_file:
+      - .env.onyx.example
+    command:
+      - -listen=0.0.0.0:8091
+      - -dry-run=true
+    volumes:
+      - keeper_home:/gnohome
+    ports:
+      - "127.0.0.1:8091:8091"
+    restart: unless-stopped
+
+  ausd-indexer:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: indexer
+    env_file:
+      - .env.onyx.example
+    command:
+      - -listen=0.0.0.0:8092
+      - -data=/data/indexer
+    volumes:
+      - indexer_data:/data
+    ports:
+      - "127.0.0.1:8092:8092"
+    restart: unless-stopped
+
+  ausd-solvency:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: solvency
+    env_file:
+      - .env.onyx.example
+    command:
+      - -listen=0.0.0.0:8093
+    ports:
+      - "127.0.0.1:8093:8093"
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./alerts.yml:/etc/prometheus/alerts.yml:ro
+    ports:
+      - "127.0.0.1:9090:9090"
+    depends_on:
+      - ausd-keeper
+      - ausd-indexer
+      - ausd-solvency
+    restart: unless-stopped
+
+volumes:
+  keeper_home:
+  indexer_data:

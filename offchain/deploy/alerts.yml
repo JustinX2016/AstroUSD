@@ -1,0 +1,78 @@
+groups:
+  - name: ausd-protocol-alerts
+    rules:
+      - alert: AUSDBranchLowTCR
+        expr: ausd_solvency_branch_scr_headroom_bps < 2000
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "aUSD branch {{ $labels.branch }} TCR is within 20% of SCR shutdown threshold"
+          description: "Branch {{ $labels.branch }} SCR headroom dropped to {{ $value }} bps."
+
+      - alert: AUSDBranchCriticalSCR
+        expr: ausd_solvency_branch_tcr_bps < ausd_solvency_branch_scr_bps
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "aUSD branch {{ $labels.branch }} TCR breached SCR (eligible for TriggerBranchShutdown)"
+
+      - alert: AUSDPoRCircuitBreakerTripped
+        expr: ausd_solvency_por_healthy == 0 or ausd_solvency_por_auto_paused == 1 or increase(ausd_indexer_por_circuit_breaker_events_total[5m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "AstroOracle por_v2 circuit breaker tripped for bridge reserve {{ $labels.reserve }}"
+          description: "Bridged collateral minting/expansion is blocked by r/ausd/por_guard."
+
+      - alert: AUSDPSMDepegGuardTripped
+        expr: increase(ausd_indexer_psm_depeg_events_total[5m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "aUSD PSM stablecoin depeg guard (< $0.985) tripped"
+          description: "SwapInToAUSD is blocked while SwapOutFromAUSD remains open."
+
+      - alert: AUSDInvariantBreach
+        expr: ausd_solvency_invariants_ok{realm="all"} == 0
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "aUSD on-chain CheckInvariants() failed"
+          description: "One or more core realms (cdp_engine, stability_pool, psm) reported an invariant violation."
+
+      - alert: AUSDBadDebtDetected
+        expr: ausd_solvency_bad_debt_ausd > 0
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "aUSD protocol reported non-zero bad debt ({{ $value }} uaUSD)"
+
+      - alert: AUSDKeeperStale
+        expr: (time() - ausd_keeper_last_ok_timestamp) > 60
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "ausd-keeper has not completed a healthy cycle for >60s"
+
+      - alert: AUSDIndexerStale
+        expr: (time() - ausd_indexer_last_ok_timestamp) > 60
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "ausd-indexer has not synced cleanly for >60s"
+
+      - alert: AUSDSolvencyStale
+        expr: (time() - ausd_solvency_last_ok_timestamp) > 120
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "ausd-solvency has not completed a solvency check for >120s"
