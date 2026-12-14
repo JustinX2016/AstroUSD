@@ -340,7 +340,8 @@ function PsmPanel() {
             paused: r.gateActive,
             por: r.gateReserve,
             depeg: r.gatePrice,
-            cap: r.gateCap,
+            supplyCap: r.gateCap,
+            hardCap: r.gateHardCap,
           };
           return <GateLight key={g.id} ok={g.ok} label={gateLabels[g.id] ?? g.label} detail={g.detail} />;
         })}

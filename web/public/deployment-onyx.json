@@ -1,134 +1,134 @@
 {
-    "chainId":  "onyx-1",
-    "rpcUrl":  "https://gnoland-testnet-rpc.itrocket.net:443",
-    "gnowebUrl":  "https://onyx.testnets.gno.land",
-    "namespace":  "g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x",
-    "prefix":  "ausd_v2",
-    "oracleNamespace":  "g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x",
-    "submissionStatus":  "inert",
-    "deployedAtUtc":  "2026-12-13T08:29:55Z",
-    "realms":  {
-                   "oracleV2":  "gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/astrooracle/oracle_v2",
-                   "porV2":  "gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/astrooracle/por_v2",
-                   "ausd":  "gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v2/ausd",
-                   "oracleAdapter":  "gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v2/oracle_adapter",
-                   "porGuard":  "gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v2/por_guard",
-                   "stabilityPool":  "gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v2/stability_pool",
-                   "cdpEngine":  "gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v2/cdp_engine",
-                   "psm":  "gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v2/psm",
-                   "mockWeth":  "gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v2/mock_bridged/mock_weth",
-                   "mockIbcUsdc":  "gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v2/mock_bridged/mock_ibcusdc"
-               },
-    "addresses":  {
-                      "ausd":  "g13edmutaq66r23vkq4cnzpzlnq3vzqpeljvf0ct",
-                      "stabilityPool":  "g1sy0mpxytsfd8kfy7rlf2psw7e0eavc6vl5prjp",
-                      "cdpEngine":  "g1xp5v0smdcw2p8tdn8mqh5wjsdm4ap9cqm72yd5",
-                      "psm":  "g1ww3ntv327zxeqmm0aews96tqd5edp2tvzjs4ud"
-                  },
-    "registryKeys":  {
-                         "ausd":  "",
-                         "weth":  "",
-                         "ibcUsdc":  ""
-                     },
-    "packages":  [
-                     {
-                         "pkgPath":  "gno.land/p/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v2/fp",
-                         "level":  1,
-                         "kind":  "p",
-                         "status":  "inert",
-                         "height":  1826335,
-                         "txHash":  "SgTxZOsOIe0OQmIKFgFHsuBIPXdkb+Jnyfw3Cdnow0g=",
-                         "gasUsed":  15973798
-                     },
-                     {
-                         "pkgPath":  "gno.land/p/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v2/types",
-                         "level":  1,
-                         "kind":  "p",
-                         "status":  "inert",
-                         "height":  1826341,
-                         "txHash":  "pVMLGK/IQTUdDx7ezPzE4t12BhEECY0VM9eJdv4jTkc=",
-                         "gasUsed":  25330704
-                     },
-                     {
-                         "pkgPath":  "gno.land/p/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v2/math",
-                         "level":  1,
-                         "kind":  "p",
-                         "status":  "inert",
-                         "height":  1826348,
-                         "txHash":  "vre/96RaXFGxYX4T7Q/ojs3EW37lfhENlqjVVfjXb9w=",
-                         "gasUsed":  34186683
-                     },
-                     {
-                         "pkgPath":  "gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v2/ausd",
-                         "level":  2,
-                         "kind":  "r",
-                         "status":  "inert",
-                         "height":  1826355,
-                         "txHash":  "j9YAclfgPx1HWgGZ2BMUWUHf3BCdKU+LR3hN50n/BHY=",
-                         "gasUsed":  14385372
-                     },
-                     {
-                         "pkgPath":  "gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v2/oracle_adapter",
-                         "level":  2,
-                         "kind":  "r",
-                         "status":  "inert",
-                         "height":  1826362,
-                         "txHash":  "yNlKHsR9apOekDTcVEhH9U2p+tFrSGo/9oDTsxw0Waw=",
-                         "gasUsed":  28959201
-                     },
-                     {
-                         "pkgPath":  "gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v2/por_guard",
-                         "level":  2,
-                         "kind":  "r",
-                         "status":  "inert",
-                         "height":  1826368,
-                         "txHash":  "KjNHR7Oo/ojgTnBKsn4+dED0/j9hynldJVpIxcBGEb0=",
-                         "gasUsed":  9459003
-                     },
-                     {
-                         "pkgPath":  "gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v2/mock_bridged/mock_weth",
-                         "level":  2,
-                         "kind":  "r",
-                         "status":  "inert",
-                         "height":  1826374,
-                         "txHash":  "w/4f5tZMxXeETZ+7vrkg4IFMVOCh5ddan0y6vslRYCY=",
-                         "gasUsed":  9075085
-                     },
-                     {
-                         "pkgPath":  "gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v2/mock_bridged/mock_ibcusdc",
-                         "level":  2,
-                         "kind":  "r",
-                         "status":  "inert",
-                         "height":  1826381,
-                         "txHash":  "lW5gHwpXZubt1a+lg19A0pzc93GOYwX5Da/LUCLcxXc=",
-                         "gasUsed":  9044680
-                     },
-                     {
-                         "pkgPath":  "gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v2/stability_pool",
-                         "level":  3,
-                         "kind":  "r",
-                         "status":  "inert",
-                         "height":  1826388,
-                         "txHash":  "vlSPuoevIpDgyJBbUjRe2bBWLhsZedy5awgtJDfzPHE=",
-                         "gasUsed":  49510151
-                     },
-                     {
-                         "pkgPath":  "gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v2/cdp_engine",
-                         "level":  4,
-                         "kind":  "r",
-                         "status":  "inert",
-                         "height":  1826395,
-                         "txHash":  "4/Ph2ebAX1K/ul7pt9jgf1AQR3sd2jWJw827401fLBE=",
-                         "gasUsed":  105193188
-                     },
-                     {
-                         "pkgPath":  "gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v2/psm",
-                         "level":  4,
-                         "kind":  "r",
-                         "status":  "inert",
-                         "height":  1826401,
-                         "txHash":  "3EBxPMn/QLiBSNmNPUihEmljOHxuBzouOFkR+HdO048=",
-                         "gasUsed":  36411071
-                     }
-                 ]
+  "chainId": "onyx-1",
+  "rpcUrl": "https://gnoland-testnet-rpc.itrocket.net:443",
+  "gnowebUrl": "https://onyx.testnets.gno.land",
+  "namespace": "g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x",
+  "prefix": "ausd_v2",
+  "oracleNamespace": "g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x",
+  "submissionStatus": "active",
+  "deployedAtUtc": "2026-12-14T03:24:30Z",
+  "realms": {
+    "oracleV2": "gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/astrooracle/oracle_v2",
+    "porV2": "gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/astrooracle/por_v2",
+    "ausd": "gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v2/ausd",
+    "oracleAdapter": "gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v2/oracle_adapter",
+    "porGuard": "gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v2/por_guard",
+    "stabilityPool": "gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v2/stability_pool",
+    "cdpEngine": "gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v2/cdp_engine",
+    "psm": "gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v2/psm",
+    "mockWeth": "gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v2/mock_bridged/mock_weth",
+    "mockIbcUsdc": "gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v2/mock_bridged/mock_ibcusdc"
+  },
+  "addresses": {
+    "ausd": "g13edmutaq66r23vkq4cnzpzlnq3vzqpeljvf0ct",
+    "stabilityPool": "g1sy0mpxytsfd8kfy7rlf2psw7e0eavc6vl5prjp",
+    "cdpEngine": "g1xp5v0smdcw2p8tdn8mqh5wjsdm4ap9cqm72yd5",
+    "psm": "g1ww3ntv327zxeqmm0aews96tqd5edp2tvzjs4ud"
+  },
+  "registryKeys": {
+    "ausd": "gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v2/ausd.aUSD",
+    "weth": "gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v2/mock_bridged/mock_weth.wETH",
+    "ibcUsdc": "gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v2/mock_bridged/mock_ibcusdc.ibcUSDC"
+  },
+  "packages": [
+    {
+      "pkgPath": "gno.land/p/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v2/fp",
+      "level": 1,
+      "kind": "p",
+      "status": "active",
+      "height": 1826335,
+      "txHash": "SgTxZOsOIe0OQmIKFgFHsuBIPXdkb+Jnyfw3Cdnow0g=",
+      "gasUsed": 15973798
+    },
+    {
+      "pkgPath": "gno.land/p/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v2/types",
+      "level": 1,
+      "kind": "p",
+      "status": "active",
+      "height": 1826341,
+      "txHash": "pVMLGK/IQTUdDx7ezPzE4t12BhEECY0VM9eJdv4jTkc=",
+      "gasUsed": 25330704
+    },
+    {
+      "pkgPath": "gno.land/p/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v2/math",
+      "level": 1,
+      "kind": "p",
+      "status": "active",
+      "height": 1826348,
+      "txHash": "vre/96RaXFGxYX4T7Q/ojs3EW37lfhENlqjVVfjXb9w=",
+      "gasUsed": 34186683
+    },
+    {
+      "pkgPath": "gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v2/ausd",
+      "level": 2,
+      "kind": "r",
+      "status": "active",
+      "height": 1826355,
+      "txHash": "j9YAclfgPx1HWgGZ2BMUWUHf3BCdKU+LR3hN50n/BHY=",
+      "gasUsed": 14385372
+    },
+    {
+      "pkgPath": "gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v2/oracle_adapter",
+      "level": 2,
+      "kind": "r",
+      "status": "active",
+      "height": 1826362,
+      "txHash": "yNlKHsR9apOekDTcVEhH9U2p+tFrSGo/9oDTsxw0Waw=",
+      "gasUsed": 28959201
+    },
+    {
+      "pkgPath": "gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v2/por_guard",
+      "level": 2,
+      "kind": "r",
+      "status": "active",
+      "height": 1826368,
+      "txHash": "KjNHR7Oo/ojgTnBKsn4+dED0/j9hynldJVpIxcBGEb0=",
+      "gasUsed": 9459003
+    },
+    {
+      "pkgPath": "gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v2/mock_bridged/mock_weth",
+      "level": 2,
+      "kind": "r",
+      "status": "active",
+      "height": 1826374,
+      "txHash": "w/4f5tZMxXeETZ+7vrkg4IFMVOCh5ddan0y6vslRYCY=",
+      "gasUsed": 9075085
+    },
+    {
+      "pkgPath": "gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v2/mock_bridged/mock_ibcusdc",
+      "level": 2,
+      "kind": "r",
+      "status": "active",
+      "height": 1826381,
+      "txHash": "lW5gHwpXZubt1a+lg19A0pzc93GOYwX5Da/LUCLcxXc=",
+      "gasUsed": 9044680
+    },
+    {
+      "pkgPath": "gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v2/stability_pool",
+      "level": 3,
+      "kind": "r",
+      "status": "active",
+      "height": 1826388,
+      "txHash": "vlSPuoevIpDgyJBbUjRe2bBWLhsZedy5awgtJDfzPHE=",
+      "gasUsed": 49510151
+    },
+    {
+      "pkgPath": "gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v2/cdp_engine",
+      "level": 4,
+      "kind": "r",
+      "status": "active",
+      "height": 1826395,
+      "txHash": "4/Ph2ebAX1K/ul7pt9jgf1AQR3sd2jWJw827401fLBE=",
+      "gasUsed": 105193188
+    },
+    {
+      "pkgPath": "gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v2/psm",
+      "level": 4,
+      "kind": "r",
+      "status": "active",
+      "height": 1826401,
+      "txHash": "3EBxPMn/QLiBSNmNPUihEmljOHxuBzouOFkR+HdO048=",
+      "gasUsed": 36411071
+    }
+  ]
 }

@@ -456,6 +456,7 @@ export const tr: Dictionary = {
     gateReserve: "Köprü Rezervi (PoR)",
     gatePrice: "USDC Sabiti (>= $0.985)",
     gateCap: "%25 Arz Limiti",
+    gateHardCap: "Mutlak Üst Sınır",
     comparisonTitle: "En İyi Çıkış Yollarını Karşılaştır",
     comparisonSub: "En yüksek değeri seçebilmeniz için aUSD’yi GNOT, wETH veya ibcUSDC’ye çevirme teklifleri.",
     colRoute: "Seçenek",

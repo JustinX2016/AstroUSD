@@ -457,6 +457,7 @@ export const en: Dictionary = {
     gateReserve: "Bridge Reserve (PoR)",
     gatePrice: "USDC Peg (>= $0.985)",
     gateCap: "25% Supply Limit",
+    gateHardCap: "Absolute Hard Cap",
     comparisonTitle: "Compare Best Exit Routes",
     comparisonSub: "Live quotes for converting aUSD into GNOT, wETH, or USDC so you can pick the highest-value path.",
     colRoute: "Option",

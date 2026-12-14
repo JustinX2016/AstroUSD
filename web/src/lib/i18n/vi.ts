@@ -456,6 +456,7 @@ export const vi: Dictionary = {
     gateReserve: "Quỹ Dự Trữ Cầu Nối (PoR)",
     gatePrice: "Tỷ giá USDC (>= $0.985)",
     gateCap: "Hạn mức tối đa 25% cung",
+    gateHardCap: "Trần tuyệt đối Hard Cap",
     comparisonTitle: "So Sánh Lộ Trình Đổi Tốt Nhất",
     comparisonSub: "Báo giá trực tiếp khi chuyển đổi aUSD sang GNOT, wETH hoặc ibcUSDC để bạn chọn đường lợi nhất.",
     colRoute: "Lựa chọn",

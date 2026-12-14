@@ -395,6 +395,7 @@ export interface Dictionary {
     gateReserve: string;
     gatePrice: string;
     gateCap: string;
+    gateHardCap: string;
     comparisonTitle: string;
     comparisonSub: string;
     colRoute: string;

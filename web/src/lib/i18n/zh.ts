@@ -442,6 +442,7 @@ export const zh: Dictionary = {
     gateReserve: "跨链储备证明",
     gatePrice: "USDC 汇率 (>= $0.985)",
     gateCap: "25% 总供应限额",
+    gateHardCap: "硬顶上限 (Hard Cap)",
     comparisonTitle: "最优退出路径对比",
     comparisonSub: "实时对比将 aUSD 转为 GNOT、wETH 或 ibcUSDC 的到账收益。",
     colRoute: "选择",
