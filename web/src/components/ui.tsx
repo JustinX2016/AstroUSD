@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
-import { Check, Info, X } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Check, HelpCircle, Info, X } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 
 export function cx(...xs: (string | false | null | undefined)[]) {
@@ -130,6 +130,102 @@ export function Dot({ ok }: { ok: boolean }) {
   );
 }
 
+export function InfoTip({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  return (
+    <span
+      ref={ref}
+      className="relative inline-flex items-center align-middle"
+      onMouseEnter={() => setOpen(true)}
+      onMouseLeave={() => setOpen(false)}
+    >
+      <button
+        type="button"
+        aria-label={text}
+        aria-expanded={open}
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen((x) => !x);
+        }}
+        onBlur={(e) => {
+          if (!ref.current?.contains(e.relatedTarget as Node | null)) setOpen(false);
+        }}
+        className="inline-flex h-4 w-4 items-center justify-center rounded-full text-slate-400 transition hover:bg-[#EFF6FF] hover:text-[#0B63F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B63F6]/30"
+      >
+        <HelpCircle size={13} />
+      </button>
+      {open && (
+        <span
+          role="tooltip"
+          className="fade-up absolute bottom-full left-1/2 z-50 mb-2 w-64 -translate-x-1/2 rounded-xl border border-[#BFDBFE] bg-white p-2.5 text-left text-xs font-normal leading-relaxed text-slate-700 shadow-lg"
+        >
+          {text}
+        </span>
+      )}
+    </span>
+  );
+}
+
+export function PageIntro({
+  badge,
+  title,
+  subtitle,
+  steps,
+}: {
+  badge?: string;
+  title: string;
+  subtitle: string;
+  steps: [string, string, string];
+}) {
+  return (
+    <div className="rounded-2xl border border-[#DBEAFE] bg-linear-to-r from-[#F4F8FF] via-white to-[#F4F8FF]/60 p-5 shadow-2xs">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="max-w-2xl">
+          {badge && (
+            <div className="mb-1.5 inline-flex items-center gap-1.5 rounded-full border border-[#BFDBFE] bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#1D4ED8]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#0B63F6]" />
+              {badge}
+            </div>
+          )}
+          <h1 className="text-lg font-bold tracking-tight text-slate-900 sm:text-xl">{title}</h1>
+          <p className="mt-1 text-sm text-slate-600">{subtitle}</p>
+        </div>
+        <ol className="grid gap-2 sm:grid-cols-3 lg:max-w-xl">
+          {steps.map((step, i) => (
+            <li
+              key={i}
+              className="flex items-start gap-2 rounded-xl border border-[#DBEAFE]/90 bg-white/90 px-3 py-2 text-xs text-slate-700 shadow-2xs"
+            >
+              <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#EFF6FF] text-[11px] font-bold text-[#0B63F6] ring-1 ring-[#BFDBFE]">
+                {i + 1}
+              </span>
+              <span className="leading-snug">{step}</span>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </div>
+  );
+}
+
 export function AmountInput({
   value,
   onChange,
@@ -137,6 +233,10 @@ export function AmountInput({
   icon,
   balance,
   onMax,
+  tip,
+  usdHint,
+  quickPcts = [25, 50, 75],
+  onQuickPct,
   placeholder = "0.00",
   label,
 }: {
@@ -146,27 +246,25 @@ export function AmountInput({
   icon?: ReactNode;
   balance?: string;
   onMax?: () => void;
+  tip?: string;
+  usdHint?: string;
+  quickPcts?: number[];
+  onQuickPct?: (pct: number) => void;
   placeholder?: string;
   label?: string;
 }) {
   const { t } = useI18n();
   return (
     <div>
-      {(label || balance) && (
-        <div className="mb-1.5 flex items-center justify-between text-xs">
-          <span className="label">{label}</span>
+      {(label || balance !== undefined) && (
+        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="label inline-flex items-center gap-1.5">
+            {label}
+            {tip && <InfoTip text={tip} />}
+          </span>
           {balance !== undefined && (
             <span className="text-slate-500">
               {t.common.balance} <span className="num font-medium text-slate-800">{balance}</span>
-              {onMax && (
-                <button
-                  type="button"
-                  onClick={onMax}
-                  className="ml-2 rounded-md border border-[#BFDBFE] bg-[#EFF6FF] px-1.5 py-0.5 text-[10px] font-bold text-[#0B63F6] hover:bg-[#DBEAFE]"
-                >
-                  MAX
-                </button>
-              )}
             </span>
           )}
         </div>
@@ -187,6 +285,35 @@ export function AmountInput({
           {symbol}
         </span>
       </div>
+      {(usdHint || onQuickPct || onMax) && (
+        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <span className="num text-slate-500">{usdHint ?? ""}</span>
+          {(onQuickPct || onMax) && (
+            <div className="ml-auto flex items-center gap-1">
+              {onQuickPct &&
+                quickPcts.map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => onQuickPct(p)}
+                    className="rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 transition hover:border-[#BFDBFE] hover:bg-[#EFF6FF] hover:text-[#0B63F6]"
+                  >
+                    {p}%
+                  </button>
+                ))}
+              {onMax && (
+                <button
+                  type="button"
+                  onClick={onMax}
+                  className="rounded-md border border-[#BFDBFE] bg-[#EFF6FF] px-1.5 py-0.5 text-[10px] font-bold text-[#0B63F6] hover:bg-[#DBEAFE]"
+                >
+                  MAX
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -246,15 +373,20 @@ export function Segmented<T extends string>({
 export function Row({
   k,
   v,
+  tip,
   tone,
 }: {
   k: ReactNode;
   v: ReactNode;
+  tip?: string;
   tone?: "ok" | "warn" | "danger" | "mint" | "blue";
 }) {
   return (
     <div className="flex items-center justify-between gap-4 py-1.5 text-sm">
-      <span className="text-slate-500">{k}</span>
+      <span className="inline-flex items-center gap-1.5 text-slate-500">
+        {k}
+        {tip && <InfoTip text={tip} />}
+      </span>
       <span
         className={cx(
           "num text-right font-medium",
@@ -327,7 +459,17 @@ const TOKEN_COLORS: Record<string, string> = {
 };
 
 export function TokenIcon({ symbol, size = 20 }: { symbol: string; size?: number }) {
-  const glyph = symbol === "wETH" ? "Ξ" : symbol === "GNOT" ? "G" : symbol === "aUSD" ? "a" : symbol === "ibcUSDC" ? "$" : symbol[0];
+  if (symbol === "aUSD") {
+    return (
+      <img
+        src="/ausd.svg"
+        alt="aUSD"
+        style={{ width: size, height: size }}
+        className="shrink-0 rounded-md"
+      />
+    );
+  }
+  const glyph = symbol === "wETH" ? "Ξ" : symbol === "GNOT" ? "G" : symbol === "ibcUSDC" ? "$" : symbol[0];
   return (
     <span
       className={cx(
@@ -341,17 +483,64 @@ export function TokenIcon({ symbol, size = 20 }: { symbol: string; size?: number
   );
 }
 
-/** Horizontal ICR meter with MCR / CCR ticks. */
-export function HealthMeter({ icrBps, mcrBps, ccrBps }: { icrBps: bigint; mcrBps: number; ccrBps: number }) {
+/** Horizontal safety meter with minimum & safe thresholds + plain-language status pill. */
+export function HealthMeter({
+  icrBps,
+  mcrBps,
+  ccrBps,
+  minLabel,
+  safeLabel,
+  statusLabel,
+}: {
+  icrBps: bigint;
+  mcrBps: number;
+  ccrBps: number;
+  minLabel?: string;
+  safeLabel?: string;
+  statusLabel?: string;
+}) {
   const max = 40000;
   const v = Math.min(Number(icrBps > BigInt(max) ? BigInt(max) : icrBps), max);
   const pctOf = (x: number) => `${(Math.min(x, max) / max) * 100}%`;
-  const tone = icrBps < BigInt(mcrBps) ? "bg-rose-500" : icrBps < BigInt(ccrBps) ? "bg-amber-500" : "bg-emerald-500";
+  const level = icrBps < BigInt(mcrBps) ? "danger" : icrBps < BigInt(ccrBps) ? "warn" : "ok";
+  const tone = level === "danger" ? "bg-rose-500" : level === "warn" ? "bg-amber-500" : "bg-emerald-500";
   return (
-    <div className="relative h-2 w-full rounded-full bg-slate-200">
-      <div className={cx("absolute inset-y-0 left-0 rounded-full transition-all", tone)} style={{ width: pctOf(v) }} />
-      <div className="absolute -top-1 h-4 w-px bg-rose-500" style={{ left: pctOf(mcrBps) }} title="MCR" />
-      <div className="absolute -top-1 h-4 w-px bg-amber-500" style={{ left: pctOf(ccrBps) }} title="CCR" />
+    <div>
+      <div className="relative h-2 w-full rounded-full bg-slate-200">
+        <div className={cx("absolute inset-y-0 left-0 rounded-full transition-all", tone)} style={{ width: pctOf(v) }} />
+        <div className="absolute -top-1 h-4 w-px bg-rose-500" style={{ left: pctOf(mcrBps) }} title={minLabel ?? "Min"} />
+        <div className="absolute -top-1 h-4 w-px bg-amber-500" style={{ left: pctOf(ccrBps) }} title={safeLabel ?? "Safe"} />
+      </div>
+      {(minLabel || safeLabel || statusLabel) && (
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+          <div className="flex flex-wrap items-center gap-3">
+            {minLabel && (
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2 w-0.5 bg-rose-500" />
+                {minLabel}
+              </span>
+            )}
+            {safeLabel && (
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2 w-0.5 bg-amber-500" />
+                {safeLabel}
+              </span>
+            )}
+          </div>
+          {statusLabel && (
+            <span
+              className={cx(
+                "rounded-full border px-2 py-0.5 font-semibold",
+                level === "ok" && "border-emerald-200 bg-emerald-50 text-emerald-700",
+                level === "warn" && "border-amber-200 bg-amber-50 text-amber-800",
+                level === "danger" && "border-rose-200 bg-rose-50 text-rose-700"
+              )}
+            >
+              {statusLabel}
+            </span>
+          )}
+        </div>
+      )}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { buildGnokeyCli, type TxManifest } from "@ausd/sdk";
-import { AlertTriangle, Copy, Loader2, PenLine, Terminal, Wallet, X } from "lucide-react";
+import { AlertTriangle, ChevronDown, Copy, Loader2, PenLine, Terminal, Wallet, X } from "lucide-react";
 import { useApp } from "../lib/store";
 import { useI18n } from "../lib/i18n";
 import { Badge, cx } from "./ui";
@@ -13,12 +13,14 @@ export function TxModal() {
   const [buildErr, setBuildErr] = useState<string | null>(null);
   const [submitErr, setSubmitErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [showTech, setShowTech] = useState(false);
   const [showCli, setShowCli] = useState(false);
 
   useEffect(() => {
     setManifest(null);
     setBuildErr(null);
     setSubmitErr(null);
+    setShowTech(false);
     setShowCli(false);
     if (!pending) return;
     let cancelled = false;
@@ -130,60 +132,96 @@ export function TxModal() {
           )}
 
           {manifest && (
-            <div>
-              <div className="mb-2 flex items-center justify-between">
-                <span className="label">{t.txModal.adenaManifest}</span>
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="label">{t.txModal.stepsTitle}</span>
                 <span className="num text-xs text-slate-500">
-                  gas {manifest.gasWanted.toLocaleString()} · fee {manifest.gasFee.toLocaleString()} ugnot
+                  {t.txModal.networkFeeLabel}: ≤ {(manifest.gasFee / 1_000_000).toFixed(2)} GNOT
                 </span>
               </div>
               <ol className="space-y-2">
-                {manifest.messages.map((m, i) => (
-                  <li key={i} className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="grid h-5 w-5 place-items-center rounded-md bg-[#0B63F6] text-[11px] font-bold text-white">{i + 1}</span>
-                      <span className="num text-sm font-semibold text-[#1D4ED8]">{m.value.func}</span>
-                      <span className="num truncate text-xs text-slate-500">{m.value.pkg_path}</span>
-                      {m.value.send && <Badge tone="warn">send {m.value.send}</Badge>}
-                    </div>
-                    {m.value.args.length > 0 && (
-                      <div className="num mt-2 flex flex-wrap gap-1.5 text-[11px]">
-                        {m.value.args.map((a, j) => (
-                          <span
-                            key={j}
-                            className="max-w-full truncate rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-slate-700"
-                            title={a}
-                          >
-                            {a.length > 46 ? `${a.slice(0, 22)}…${a.slice(-12)}` : a || '""'}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </li>
-                ))}
+                {manifest.messages.map((m, i) => {
+                  const labels = t.txModal.stepLabels as Record<string, string>;
+                  const friendly = labels[m.value.func] ?? fmt(t.txModal.stepFallback, { func: m.value.func });
+                  return (
+                    <li key={i} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm text-slate-800">
+                      <span className="grid h-5 w-5 shrink-0 place-items-center rounded-md bg-[#0B63F6] text-[11px] font-bold text-white">
+                        {i + 1}
+                      </span>
+                      <span className="flex-1 font-medium">{friendly}</span>
+                      {m.value.send && <Badge tone="warn">{m.value.send}</Badge>}
+                    </li>
+                  );
+                })}
               </ol>
-              <div className="mt-2 text-xs text-slate-500">
-                {t.txModal.signer} <span className="num font-medium text-slate-800">{shortAddr(manifest.messages[0]?.value.caller ?? "")}</span> ·{" "}
-                {t.txModal.memo} “{manifest.memo}”
-              </div>
 
               <button
-                className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-[#0B63F6] hover:text-[#1D4ED8]"
-                onClick={() => setShowCli((x) => !x)}
+                type="button"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 transition hover:text-[#0B63F6]"
+                onClick={() => setShowTech((x) => !x)}
               >
-                <Terminal size={13} /> {showCli ? t.txModal.hideCli : t.txModal.showCli} gnokey CLI
+                <ChevronDown size={13} className={cx("transition-transform", showTech && "rotate-180")} />
+                {showTech ? t.txModal.hideTechnical : t.txModal.showTechnical}
               </button>
-              {showCli && (
-                <div className="relative mt-2">
-                  <pre className="num max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-xl border border-[#DBEAFE] bg-[#F4F8FF] p-3 text-[11px] text-slate-800">
-                    {cli}
-                  </pre>
+
+              {showTech && (
+                <div className="fade-up space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+                  <div className="flex items-center justify-between text-xs text-slate-500">
+                    <span className="label">{t.txModal.adenaManifest}</span>
+                    <span className="num">
+                      gas {manifest.gasWanted.toLocaleString()} · fee {manifest.gasFee.toLocaleString()} ugnot
+                    </span>
+                  </div>
+                  <ol className="space-y-2">
+                    {manifest.messages.map((m, i) => (
+                      <li key={i} className="rounded-xl border border-slate-200 bg-white p-3">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="grid h-5 w-5 place-items-center rounded-md bg-[#0B63F6] text-[11px] font-bold text-white">{i + 1}</span>
+                          <span className="num text-xs font-semibold text-[#1D4ED8]">{m.value.func}</span>
+                          <span className="num truncate text-[11px] text-slate-500">{m.value.pkg_path}</span>
+                          {m.value.send && <Badge tone="warn">send {m.value.send}</Badge>}
+                        </div>
+                        {m.value.args.length > 0 && (
+                          <div className="num mt-2 flex flex-wrap gap-1.5 text-[11px]">
+                            {m.value.args.map((a, j) => (
+                              <span
+                                key={j}
+                                className="max-w-full truncate rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-slate-700"
+                                title={a}
+                              >
+                                {a.length > 46 ? `${a.slice(0, 22)}…${a.slice(-12)}` : a || '""'}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </li>
+                    ))}
+                  </ol>
+                  <div className="text-xs text-slate-500">
+                    {t.txModal.signer} <span className="num font-medium text-slate-800">{shortAddr(manifest.messages[0]?.value.caller ?? "")}</span> ·{" "}
+                    {t.txModal.memo} “{manifest.memo}”
+                  </div>
                   <button
-                    className="absolute right-2 top-2 rounded-md border border-slate-200 bg-white p-1.5 text-slate-600 hover:text-[#0B63F6]"
-                    onClick={() => navigator.clipboard?.writeText(cli)}
+                    type="button"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0B63F6] hover:text-[#1D4ED8]"
+                    onClick={() => setShowCli((x) => !x)}
                   >
-                    <Copy size={13} />
+                    <Terminal size={13} /> {showCli ? t.txModal.hideCli : t.txModal.showCli} gnokey CLI
                   </button>
+                  {showCli && (
+                    <div className="relative">
+                      <pre className="num max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-xl border border-[#DBEAFE] bg-[#F4F8FF] p-3 text-[11px] text-slate-800">
+                        {cli}
+                      </pre>
+                      <button
+                        type="button"
+                        className="absolute right-2 top-2 rounded-md border border-slate-200 bg-white p-1.5 text-slate-600 hover:text-[#0B63F6]"
+                        onClick={() => navigator.clipboard?.writeText(cli)}
+                      >
+                        <Copy size={13} />
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </div>

@@ -14,7 +14,7 @@ import {
 import { useApp } from "../lib/store";
 import { useI18n } from "../lib/i18n";
 import { ago, compact, fmtUsd8, icrTone, pct, shortAddr } from "../lib/format";
-import { Badge, Card, Dot, SectionTitle, Stat, cx } from "../components/ui";
+import { Badge, Card, Dot, PageIntro, SectionTitle, Stat, cx } from "../components/ui";
 
 export function PorMonitorPage() {
   const { view, net } = useApp();
@@ -26,6 +26,7 @@ export function PorMonitorPage() {
 
   return (
     <div className="space-y-6">
+      <PageIntro badge={p.introBadge} title={p.introTitle} subtitle={p.introSub} steps={p.introSteps} />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <Card className="card-pad lg:col-span-2" glow={!hasInvariants ? undefined : allOk ? "blue" : "rose"}>
           <div className="flex items-center gap-4">
@@ -42,14 +43,14 @@ export function PorMonitorPage() {
               {!hasInvariants || allOk ? <ShieldCheck size={30} /> : <AlertOctagon size={30} />}
             </div>
             <div>
-              <div className="label">CheckInvariants()</div>
+              <div className="label">{p.safetyHeader}</div>
               <div
                 className={cx(
                   "num text-2xl font-bold",
                   !hasInvariants ? "text-slate-600" : allOk ? "text-emerald-700" : "text-rose-600"
                 )}
               >
-                {!hasInvariants ? p.awaitingDeploy : allOk ? p.nilAllOk : p.violation}
+                {!hasInvariants ? p.waitingActivation : allOk ? p.allChecksPassed : p.violation}
               </div>
               <div className="text-xs text-slate-500">
                 {hasInvariants
@@ -190,7 +191,8 @@ function PorTable() {
               </span>
             </div>
             <div className="mt-1 text-xs text-slate-500">
-              MCR {pct(b.preset.mcrBps, 0)} · CCR {pct(b.preset.ccrBps, 0)} · SCR {pct(b.preset.scrBps, 0)} ·{" "}
+              {t.common.minShort} {pct(b.preset.mcrBps, 0)} · {t.common.safeTargetShort} {pct(b.preset.ccrBps, 0)} ·{" "}
+              {t.common.emergencyFloorShort} {pct(b.preset.scrBps, 0)} ·{" "}
               {b.priceUsd8 > 0n ? fmtUsd8(b.priceUsd8, b.priceUsd8 > 10_000_000_000n ? 0 : 4) : p.priceMissing}
             </div>
           </div>
@@ -240,14 +242,14 @@ function RealmExplorerCard() {
   const baseWeb = net.gnowebUrl.replace(/\/+$/, "");
   const linkOf = (pkg: string) => `${baseWeb}/${pkg.replace(/^gno\.land\//, "")}`;
   const realms = [
-    { name: "ausd (GRC-20)", path: net.realms.ausd },
-    { name: "cdp_engine", path: net.realms.cdpEngine },
-    { name: "stability_pool", path: net.realms.stabilityPool },
-    { name: "psm", path: net.realms.psm },
-    { name: "oracle_adapter", path: net.realms.oracleAdapter },
-    { name: "por_guard", path: net.realms.porGuard },
-    { name: "oracle_v2 (AstroOracle)", path: net.oracleRealm },
-    { name: "por_v2 (AstroOracle)", path: net.porRealm },
+    { name: p.explorerNames[0]!, path: net.realms.ausd },
+    { name: p.explorerNames[1]!, path: net.realms.cdpEngine },
+    { name: p.explorerNames[2]!, path: net.realms.stabilityPool },
+    { name: p.explorerNames[3]!, path: net.realms.psm },
+    { name: p.explorerNames[4]!, path: net.realms.oracleAdapter },
+    { name: p.explorerNames[5]!, path: net.realms.porGuard },
+    { name: p.explorerNames[6]!, path: net.oracleRealm },
+    { name: p.explorerNames[7]!, path: net.porRealm },
   ];
 
   return (

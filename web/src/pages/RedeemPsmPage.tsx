@@ -12,14 +12,17 @@ import { ArrowDownUp, ArrowRightLeft, Crown, Droplets, Scale, ShieldCheck, Walle
 import { useApp } from "../lib/store";
 import { useI18n } from "../lib/i18n";
 import { compact, fmtAusd, fmtTok, fmtUsd8, pct, safeParse } from "../lib/format";
-import { AmountInput, Badge, Card, GateLight, Note, Row, SectionTitle, Segmented, TokenIcon, cx } from "../components/ui";
+import { AmountInput, Badge, Card, GateLight, InfoTip, Note, PageIntro, Row, SectionTitle, Segmented, TokenIcon, cx } from "../components/ui";
 
 const GNOSWAP_AUSD_PRICE_USD8 = 99_650_000n;
 const GNOSWAP_FEE_BPS = 30n;
 
 export function RedeemPsmPage() {
+  const { t } = useI18n();
+  const r = t.redeem;
   return (
     <div className="space-y-6">
+      <PageIntro badge={r.introBadge} title={r.introTitle} subtitle={r.introSub} steps={r.introSteps} />
       <Comparison />
       <div className="grid gap-6 lg:grid-cols-2">
         <RedeemPanel />
@@ -70,7 +73,7 @@ function Comparison() {
       out.push({
         id: `redeem-${b.preset.branchId}`,
         route: fmt(r.redeemRoute, { sym: b.preset.symbol }),
-        venue: "cdp_engine.Redeem",
+        venue: r.venueRedeem,
         feeBps: q.feeBps,
         receive: b.priceUsd8 > 0n ? `${fmtTok(q.collateralOut, b.preset.collateralDecimals, 4)} ${b.preset.symbol}` : "—",
         usd8: q.netAusd * 100n,
@@ -82,7 +85,7 @@ function Comparison() {
     out.push({
       id: "psm",
       route: r.psmRoute,
-      venue: "psm.SwapOutFromAUSD",
+      venue: r.venuePsm,
       feeBps: BigInt(view.psm.asset.feeOutBps),
       receive: `${fmtTok(so.netOut, 6, 2)} ibcUSDC`,
       usd8: (so.netOut * usdc) / 1_000_000n,
@@ -187,10 +190,11 @@ function RedeemPanel() {
         symbol="aUSD"
         icon={<TokenIcon symbol="aUSD" size={16} />}
         balance={wallet ? fmtAusd(view.wallet.ausd) : t.common.connectAdena}
+        onQuickPct={wallet && view.wallet.ausd > 0n ? (p) => setAmtStr(formatUnits((view.wallet.ausd * BigInt(p)) / 100n, 6, 6, false)) : undefined}
         onMax={wallet ? () => setAmtStr(formatUnits(view.wallet.ausd, 6, 6, false)) : undefined}
       />
       <div className="mt-4">
-        <Row k={r.decayedBaseRate} v={pct(b.baseRateBps)} />
+        <Row k={r.decayedBaseRate} tip={r.tipBaseRate} v={pct(b.baseRateBps)} />
         <Row k={r.redemptionFee} v={pct(q.feeBps)} tone={q.feeBps > BigInt(maxFee) ? "danger" : undefined} />
         <Row k={r.feeLabel} v={`${fmtAusd(q.feeAusd, 4)} aUSD`} />
         <Row
@@ -199,7 +203,10 @@ function RedeemPanel() {
           tone="blue"
         />
         <div className="flex items-center justify-between py-1.5 text-sm">
-          <span className="text-slate-500">{r.maxFeeGuard}</span>
+          <span className="inline-flex items-center gap-1.5 text-slate-500">
+            {r.maxFeeGuard}
+            <InfoTip text={r.tipMaxFee} />
+          </span>
           <span className="flex items-center gap-1">
             <input
               type="number"
@@ -213,9 +220,12 @@ function RedeemPanel() {
         </div>
       </div>
       <div className="mt-3 rounded-xl border border-[#DBEAFE] bg-[#F4F8FF] p-3">
-        <div className="label mb-2">{r.queueHead}</div>
+        <div className="label mb-2 inline-flex items-center gap-1.5">
+          {r.queueHead}
+          <InfoTip text={r.tipQueueHead} />
+        </div>
         {lowest.length === 0 ? (
-          <div className="text-xs text-slate-500">{fmt(r.noQueueVaults, { branchId: b.preset.branchId })}</div>
+          <div className="text-xs text-slate-500">{fmt(r.noQueueVaults, { sym: b.preset.symbol, branchId: b.preset.branchId })}</div>
         ) : (
           <div className="space-y-1">
             {lowest.map((x) => (
@@ -278,6 +288,7 @@ function PsmPanel() {
   const amt = safeParse(amtStr, dir === "in" ? asset.tokenDecimals : 6);
   const feedPriceUsd8 = view.prices[asset.oracleFeedId] ?? 100_000_000n;
   const inQ = quotePsmSwapIn(amt, asset.tokenDecimals, asset.feeInBps, feedPriceUsd8);
+  const effInFee = inQ.effectiveFeeBps ?? BigInt(asset.feeInBps);
   const outQ = quotePsmSwapOut(amt, asset.tokenDecimals, asset.feeOutBps);
   const gates = useGates(dir === "in" ? inQ.grossOut : 0n);
   const dynCap = (view.supply * BigInt(asset.maxSupplyBps)) / 10_000n;
@@ -324,9 +335,15 @@ function PsmPanel() {
         }
       />
       <div className="grid grid-cols-2 gap-2.5">
-        {gates.gates.map((g) => (
-          <GateLight key={g.id} ok={g.ok} label={g.label} detail={g.detail} />
-        ))}
+        {gates.gates.map((g) => {
+          const gateLabels: Record<string, string> = {
+            paused: r.gateActive,
+            por: r.gateReserve,
+            depeg: r.gatePrice,
+            cap: r.gateCap,
+          };
+          return <GateLight key={g.id} ok={g.ok} label={gateLabels[g.id] ?? g.label} detail={g.detail} />;
+        })}
       </div>
       <div className="mt-4">
         <div className="mb-1 flex justify-between text-xs">
@@ -350,6 +367,7 @@ function PsmPanel() {
           symbol={dir === "in" ? "ibcUSDC" : "aUSD"}
           icon={<TokenIcon symbol={dir === "in" ? "ibcUSDC" : "aUSD"} size={16} />}
           balance={wallet ? fmtTok(bal, 6, 2) : t.common.connectAdena}
+          onQuickPct={wallet && bal > 0n ? (p) => setAmtStr(formatUnits((bal * BigInt(p)) / 100n, 6, 6, false)) : undefined}
           onMax={wallet ? () => setAmtStr(formatUnits(bal, 6, 6, false)) : undefined}
         />
         <div className="my-2 flex justify-center text-slate-400">
@@ -357,10 +375,20 @@ function PsmPanel() {
         </div>
         <Row k={r.youReceive} v={dir === "in" ? `${fmtAusd(inQ.netOut)} aUSD` : `${fmtTok(outQ.netOut, 6, 2)} ibcUSDC`} tone="blue" />
         <Row
-          k={`${r.colFee} (${pct(dir === "in" ? (inQ.effectiveFeeBps ?? BigInt(asset.feeInBps)) : asset.feeOutBps)})`}
+          k={`${r.colFee} (${pct(dir === "in" ? effInFee : asset.feeOutBps)})`}
           v={dir === "in" ? `${fmtAusd(inQ.feeOut, 4)} aUSD` : `${fmtTok(outQ.feeOut, 6, 4)} ibcUSDC`}
         />
       </div>
+      {dir === "in" && effInFee > BigInt(asset.feeInBps) && (
+        <div className="mt-3">
+          <Note tone="info">
+            {fmt(r.dynamicDepegFeeNote, {
+              price: fmtUsd8(feedPriceUsd8, 4),
+              fee: pct(effInFee),
+            })}
+          </Note>
+        </div>
+      )}
       {dir === "in" && !gates.swapInAllowed && (
         <div className="mt-3">
           <Note tone="danger">{r.swapBlockedNote}</Note>

@@ -5,15 +5,18 @@ import { useApp } from "../lib/store";
 import { useI18n } from "../lib/i18n";
 import type { BranchView } from "../lib/view";
 import { compact, fmtAusd, fmtTok, pct, safeParse } from "../lib/format";
-import { AmountInput, Card, Note, Row, SectionTitle, Segmented, Stat, TokenIcon, cx } from "../components/ui";
+import { AmountInput, Card, Note, PageIntro, Row, SectionTitle, Segmented, Stat, TokenIcon, cx } from "../components/ui";
 
 export function StabilityPoolPage() {
   const { view } = useApp();
+  const { t } = useI18n();
+  const e = t.earn;
   const [branchId, setBranchId] = useState(view.branches[0]?.preset.branchId ?? "ugnot");
   const b = view.branches.find((x) => x.preset.branchId === branchId) ?? view.branches[0]!;
 
   return (
     <div className="space-y-6">
+      <PageIntro badge={e.introBadge} title={e.introTitle} subtitle={e.introSub} steps={e.introSteps} />
       <div className="grid gap-4 md:grid-cols-2">
         {view.branches.map((br) => (
           <PoolCard key={br.preset.branchId} b={br} active={br.preset.branchId === branchId} onClick={() => setBranchId(br.preset.branchId)} />
@@ -50,7 +53,7 @@ function PoolCard({ b, active, onClick }: { b: BranchView; active: boolean; onCl
           <TokenIcon symbol={b.preset.symbol} size={34} />
           <div>
             <div className="font-semibold text-slate-900">{fmt(e.poolTitle, { sym: b.preset.symbol })}</div>
-            <div className="text-xs text-slate-500">{fmt(e.poolSub, { branchId: b.preset.branchId })}</div>
+            <div className="text-xs text-slate-500">{fmt(e.poolSub, { sym: b.preset.symbol, branchId: b.preset.branchId })}</div>
           </div>
         </div>
         <div className="text-right">
@@ -106,6 +109,7 @@ function DepositPanel({ b }: { b: BranchView }) {
   const balance = tab === "deposit" ? view.wallet.ausd : b.position.compounded;
   const total = b.sp.interestAprBps + b.sp.liquidationAprBps;
   const yearly = (a * total) / 10_000n;
+  const monthly = yearly / 12n;
 
   const submit = () =>
     tab === "deposit"
@@ -157,8 +161,24 @@ function DepositPanel({ b }: { b: BranchView }) {
         symbol="aUSD"
         icon={<TokenIcon symbol="aUSD" size={16} />}
         balance={wallet ? fmtAusd(balance) : t.common.connectAdena}
+        onQuickPct={wallet && balance > 0n ? (p) => setAmt(formatUnits((balance * BigInt(p)) / 100n, 6, 6, false)) : undefined}
         onMax={wallet ? () => setAmt(formatUnits(balance, 6, 6, false)) : undefined}
       />
+      {a > 0n && (
+        <div className="mt-3 rounded-xl border border-[#DBEAFE] bg-[#F4F8FF]/70 px-3.5 py-2.5">
+          <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-[#1D4ED8]">{e.estReturnsTitle}</div>
+          <div className="grid grid-cols-2 gap-4 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="text-slate-500">{e.estMonthly}</span>
+              <span className="num font-semibold text-slate-900">{fmtAusd(monthly)} aUSD</span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-slate-500">{e.estYearly}</span>
+              <span className="num font-semibold text-emerald-700">{fmtAusd(yearly)} aUSD</span>
+            </div>
+          </div>
+        </div>
+      )}
       <div className="mt-4 grid gap-x-8 sm:grid-cols-2">
         <div>
           <Row k={e.borrowAprRow} v={pct(b.sp.interestAprBps)} tone="blue" />
@@ -252,12 +272,14 @@ function PositionPanel({ b }: { b: BranchView }) {
           <Repeat size={15} /> {e.compoundBtn}
         </button>
       </div>
-      <div className="mt-4 rounded-xl border border-[#DBEAFE] bg-[#F4F8FF] p-3">
-        <div className="label mb-1">{e.accumulatorLabel}</div>
-        <div className="num break-all text-xs text-slate-600">
-          P = {b.sp.p} · epoch {b.sp.epoch.toString()} · scale {b.sp.scale.toString()} · ScaleFactor 1e9
+      <details className="mt-4 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-600">
+        <summary className="cursor-pointer select-none font-medium text-slate-500 hover:text-slate-800">
+          {e.technicalStateToggle}
+        </summary>
+        <div className="num mt-2 break-all text-[11px] text-slate-600">
+          {e.accumulatorLabel}: P = {b.sp.p} · epoch {b.sp.epoch.toString()} · scale {b.sp.scale.toString()} · ScaleFactor 1e9
         </div>
-      </div>
+      </details>
     </Card>
   );
 }
@@ -270,14 +292,14 @@ function PoolMechanicsCard({ b }: { b: BranchView }) {
       <SectionTitle
         icon={<ShieldCheck size={18} />}
         title={e.mechanicsTitle}
-        sub={fmt(e.mechanicsSub, { branchId: b.preset.branchId })}
+        sub={fmt(e.mechanicsSub, { sym: b.preset.symbol, branchId: b.preset.branchId })}
       />
       <div className="divide-y divide-slate-100 text-sm">
-        <Row k={e.branchIsolation} v={fmt(e.onlySuffix, { branchId: b.preset.branchId })} />
+        <Row k={e.branchIsolation} v={fmt(e.onlySuffix, { sym: b.preset.symbol, branchId: b.preset.branchId })} />
         <Row k={e.spLiqBonus} v={`+${pct(b.preset.liqSpBonusBps, 1)}`} tone="ok" />
-        <Row k={e.keeperTipGas} v={`${pct(b.preset.liqKeeperTipBps, 1)} + 10 aUSD`} />
-        <Row k={e.precisionGuard} v="1e9 <= P <= 1e18 (192-bit)" />
-        <Row k={e.emptyDustSweep} v="sweepEmptyPool -> Reserve" />
+        <Row k={e.cooldownRuleLabel} v={e.cooldownRuleVal} />
+        <Row k={e.revenueSplitLabel} v={e.revenueSplitVal} />
+        <Row k={e.zeroInflationLabel} v={e.zeroInflationVal} />
       </div>
     </Card>
   );

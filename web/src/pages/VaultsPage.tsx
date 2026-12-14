@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   maxMintableAusd,
   vaultIcrBps,
@@ -14,7 +14,7 @@ import { useI18n } from "../lib/i18n";
 import type { BranchView, UserVault } from "../lib/view";
 import { fmtAusd, fmtTok, fmtUsd8, icrTone, pct, safeParse, compact, shortAddr } from "../lib/format";
 import { RedemptionRiskBar } from "../components/RedemptionRiskBar";
-import { AmountInput, Badge, Card, HealthMeter, Note, Row, SectionTitle, Stat, Toggle, TokenIcon, cx, Segmented } from "../components/ui";
+import { AmountInput, Badge, Card, HealthMeter, InfoTip, Note, PageIntro, Row, SectionTitle, Stat, Toggle, TokenIcon, cx, Segmented } from "../components/ui";
 
 const KEEPER_ADDRESS: string = (import.meta.env.VITE_AUSD_KEEPER_ADDR as string | undefined) || ONYX_NAMESPACE;
 
@@ -24,11 +24,14 @@ function walletBal(view: ReturnType<typeof useApp>["view"], b: BranchView) {
 
 export function VaultsPage() {
   const { view } = useApp();
+  const { t } = useI18n();
+  const v = t.vaults;
   const [branchId, setBranchId] = useState(view.branches[0]?.preset.branchId ?? "ugnot");
   const b = view.branches.find((x) => x.preset.branchId === branchId) ?? view.branches[0]!;
 
   return (
     <div className="space-y-6">
+      <PageIntro badge={v.introBadge} title={v.introTitle} subtitle={v.introSub} steps={v.introSteps} />
       <div className="grid gap-4 md:grid-cols-2">
         {view.branches.map((br) => (
           <BranchCard key={br.preset.branchId} b={br} active={br.preset.branchId === branchId} onClick={() => setBranchId(br.preset.branchId)} />
@@ -112,8 +115,9 @@ function OpenVaultForm({ b }: { b: BranchView }) {
   const v = t.vaults;
   const dec = b.preset.collateralDecimals;
   const sym = b.preset.symbol;
-  const [collStr, setCollStr] = useState(b.preset.kind === "NATIVE_UGNOT" ? "2000" : "1");
-  const [mintStr, setMintStr] = useState(b.preset.kind === "NATIVE_UGNOT" ? "1000" : "1500");
+  const [collStr, setCollStr] = useState(b.preset.kind === "NATIVE_UGNOT" ? "10000" : "1");
+  const [mintStr, setMintStr] = useState(b.preset.kind === "NATIVE_UGNOT" ? "150" : "650");
+  const mintTouched = useRef(false);
   const initialRate = useMemo(() => {
     const total = b.bands.reduce((s, x) => s + x.debtAusd, 0n);
     let acc = 0n;
@@ -129,16 +133,50 @@ function OpenVaultForm({ b }: { b: BranchView }) {
   const [dMax, setDMax] = useState(1500);
 
   const coll = safeParse(collStr, dec);
+  const hasPrice = b.priceUsd8 > 0n;
+  const maxMint = hasPrice ? maxMintableAusd(coll, b.priceUsd8, dec, b.preset.mcrBps, b.preset.liqGasReserveAusd) : 0n;
+
+  const mintForTargetRatio = (targetBps: number) => {
+    if (!hasPrice || coll === 0n) return 0n;
+    const raw = maxMintableAusd(coll, b.priceUsd8, dec, targetBps, b.preset.liqGasReserveAusd);
+    const minPrincipal = b.preset.minDebtAusd > b.preset.liqGasReserveAusd ? b.preset.minDebtAusd - b.preset.liqGasReserveAusd : 0n;
+    if (raw < minPrincipal && maxMint >= minPrincipal) return minPrincipal;
+    return raw;
+  };
+
+  useEffect(() => {
+    if (mintTouched.current || !hasPrice || coll === 0n) return;
+    const targetMint = mintForTargetRatio(22000);
+    if (targetMint > 0n) {
+      setMintStr(formatUnits(targetMint, 6, 0, false));
+    }
+  }, [hasPrice, b.preset.branchId, b.priceUsd8]);
+
   const mint = safeParse(mintStr, 6);
   const debt = mint > 0n ? mint + b.preset.liqGasReserveAusd : 0n;
-  const hasPrice = b.priceUsd8 > 0n;
   const icr = debt > 0n && hasPrice ? vaultIcrBps(coll, b.priceUsd8, dec, debt) : 0n;
-  const maxMint = hasPrice ? maxMintableAusd(coll, b.priceUsd8, dec, b.preset.mcrBps, b.preset.liqGasReserveAusd) : 0n;
   const liqPrice = debt > 0n ? liquidationPriceUsd8(coll, dec, debt, b.preset.mcrBps) : 0n;
   const value = hasPrice ? collValueUsd8(coll, b.priceUsd8, dec) : 0n;
+  const dropBufferBps = hasPrice && liqPrice > 0n && liqPrice < b.priceUsd8 ? ((b.priceUsd8 - liqPrice) * 10_000n) / b.priceUsd8 : 0n;
   const annualInterest = (debt * BigInt(rate)) / 10_000n;
   const bal = walletBal(view, b);
   const blocked = !!b.porHealth && !b.porHealth.healthy;
+
+  const safetyPresets =
+    b.preset.kind === "NATIVE_UGNOT"
+      ? [
+          { label: fmt(v.presetSafe, { ratio: "250%" }), bps: 25000 },
+          { label: fmt(v.presetBalanced, { ratio: "200%" }), bps: 20000 },
+          { label: fmt(v.presetHigher, { ratio: "170%" }), bps: 17000 },
+        ]
+      : [
+          { label: fmt(v.presetSafe, { ratio: "220%" }), bps: 22000 },
+          { label: fmt(v.presetBalanced, { ratio: "180%" }), bps: 18000 },
+          { label: fmt(v.presetHigher, { ratio: "150%" }), bps: 15000 },
+        ];
+
+  const meterTone = icrTone(icr, b.preset.mcrBps, b.preset.ccrBps);
+  const meterStatus = meterTone === "ok" ? t.common.safe : meterTone === "warn" ? t.common.caution : t.common.highRisk;
 
   let error: string | null = null;
   if (!view.deployed) error = fmt(t.common.awaitingDeploy, { chainId: net.chainId });
@@ -215,18 +253,50 @@ function OpenVaultForm({ b }: { b: BranchView }) {
           symbol={sym}
           icon={<TokenIcon symbol={sym} size={16} />}
           balance={wallet ? fmtTok(bal, dec, 4) : t.common.connectAdena}
+          usdHint={hasPrice && coll > 0n ? `≈ ${fmtUsd8(value, 2)}` : undefined}
+          onQuickPct={wallet && bal > 0n ? (p) => setCollStr(formatUnits((bal * BigInt(p)) / 100n, dec, 6, false)) : undefined}
           onMax={wallet ? () => setCollStr(formatUnits(bal, dec, 6, false)) : undefined}
         />
         <AmountInput
           label={v.borrow}
           value={mintStr}
-          onChange={setMintStr}
+          onChange={(val) => {
+            mintTouched.current = true;
+            setMintStr(val);
+          }}
           symbol="aUSD"
           icon={<TokenIcon symbol="aUSD" size={16} />}
           balance={hasPrice ? fmt(v.maxPrefix, { max: fmtAusd(maxMint, 2) }) : "—"}
-          onMax={hasPrice ? () => setMintStr(formatUnits((maxMint * 95n) / 100n, 6, 2, false)) : undefined}
+          onMax={
+            hasPrice
+              ? () => {
+                  mintTouched.current = true;
+                  setMintStr(formatUnits((maxMint * 95n) / 100n, 6, 2, false));
+                }
+              : undefined
+          }
         />
       </div>
+
+      {hasPrice && coll > 0n && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+          <span className="font-medium text-slate-500">{v.safetyPresetsLabel}</span>
+          {safetyPresets.map((preset) => (
+            <button
+              key={preset.bps}
+              type="button"
+              onClick={() => {
+                mintTouched.current = true;
+                const amt = mintForTargetRatio(preset.bps);
+                setMintStr(amt > 0n ? formatUnits(amt, 6, 0, false) : "0");
+              }}
+              className="rounded-lg border border-[#DBEAFE] bg-[#F4F8FF] px-2.5 py-1 font-semibold text-[#1D4ED8] transition hover:border-[#0B63F6] hover:bg-[#EFF6FF]"
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="mt-4">
         <RedemptionRiskBar bands={b.bands} rateBps={rate} onChange={setRate} minRateBps={b.preset.minRateBps} maxRateBps={b.preset.maxRateBps} />
@@ -239,6 +309,7 @@ function OpenVaultForm({ b }: { b: BranchView }) {
           label={
             <span className="inline-flex items-center gap-2">
               <Bot size={15} className="text-[#0B63F6]" /> {v.autoRateLabel}
+              <InfoTip text={v.tipAutoRate} />
             </span>
           }
           sub={v.autoRateSub}
@@ -274,21 +345,40 @@ function OpenVaultForm({ b }: { b: BranchView }) {
         )}
       </div>
 
-      <div className="mt-4 grid grid-cols-2 gap-x-8">
+      <div className="mt-4 grid gap-x-8 sm:grid-cols-2">
         <div>
           <Row k={v.collateralValue} v={hasPrice ? fmtUsd8(value, 2) : "—"} />
           <Row k={v.totalDebt} v={`${fmtAusd(debt)} aUSD`} />
           <Row k={v.annualInterest} v={`${fmtAusd(annualInterest)} aUSD`} />
         </div>
         <div>
-          <Row k={v.collateralRatio} v={debt > 0n && hasPrice ? pct(icr) : "—"} tone={debt > 0n && hasPrice ? icrTone(icr, b.preset.mcrBps, b.preset.ccrBps) : undefined} />
-          <Row k={fmt(v.liqPrice, { mcr: pct(b.preset.mcrBps, 0) })} v={debt > 0n ? fmtUsd8(liqPrice, 4) : "—"} />
-          <Row k={v.gasReserveRefund} v={`${fmtAusd(b.preset.liqGasReserveAusd, 0)} aUSD`} />
+          <Row
+            k={v.collateralRatio}
+            tip={v.tipCollateralRatio}
+            v={debt > 0n && hasPrice ? pct(icr) : "—"}
+            tone={debt > 0n && hasPrice ? meterTone : undefined}
+          />
+          <Row
+            k={fmt(v.liqPrice, { mcr: pct(b.preset.mcrBps, 0) })}
+            tip={v.tipLiqPrice}
+            v={debt > 0n ? fmtUsd8(liqPrice, 4) : "—"}
+          />
+          <Row k={v.gasReserveRefund} tip={v.tipGasReserve} v={`${fmtAusd(b.preset.liqGasReserveAusd, 0)} aUSD`} />
         </div>
       </div>
       {debt > 0n && hasPrice && (
-        <div className="mt-3">
-          <HealthMeter icrBps={icr} mcrBps={b.preset.mcrBps} ccrBps={b.preset.ccrBps} />
+        <div className="mt-3 space-y-2">
+          <HealthMeter
+            icrBps={icr}
+            mcrBps={b.preset.mcrBps}
+            ccrBps={b.preset.ccrBps}
+            minLabel={`${t.common.minShort} ${pct(b.preset.mcrBps, 0)}`}
+            safeLabel={`${t.common.safeTargetShort} ${pct(b.preset.ccrBps, 0)}`}
+            statusLabel={meterStatus}
+          />
+          {dropBufferBps > 0n && (
+            <div className="text-xs text-slate-500">{fmt(v.priceDropBuffer, { pct: pct(dropBufferBps, 1) })}</div>
+          )}
         </div>
       )}
 
@@ -421,7 +511,14 @@ function VaultRow({ v: vaultItem }: { v: UserVault }) {
         </div>
       </div>
       <div className="mt-3">
-        <HealthMeter icrBps={vaultItem.icrBps} mcrBps={b.preset.mcrBps} ccrBps={b.preset.ccrBps} />
+        <HealthMeter
+          icrBps={vaultItem.icrBps}
+          mcrBps={b.preset.mcrBps}
+          ccrBps={b.preset.ccrBps}
+          minLabel={`${t.common.minShort} ${pct(b.preset.mcrBps, 0)}`}
+          safeLabel={`${t.common.safeTargetShort} ${pct(b.preset.ccrBps, 0)}`}
+          statusLabel={tone === "ok" ? t.common.safe : tone === "warn" ? t.common.caution : t.common.highRisk}
+        />
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <button

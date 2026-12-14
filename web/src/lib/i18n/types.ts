@@ -32,6 +32,17 @@ export interface Dictionary {
     networkLocalLabel: string;
     networkLocalSub: string;
     languageLabel: string;
+    statusAwaitingActivation: string;
+    statusOracleOffline: string;
+    statusPorPending: string;
+    safe: string;
+    caution: string;
+    highRisk: string;
+    minShort: string;
+    safeTargetShort: string;
+    emergencyFloorShort: string;
+    showTechnical: string;
+    hideTechnical: string;
   };
   header: {
     subtitle: string;
@@ -53,6 +64,7 @@ export interface Dictionary {
     gnotFaucet: string;
     wethFaucet: string;
     usdcFaucet: string;
+    faucetsHint: string;
     claimFaucetTitle: string;
     realmLabel: string;
     faucetLabel: string;
@@ -193,6 +205,19 @@ export interface Dictionary {
     debtAhead: string;
   };
   vaults: {
+    introBadge: string;
+    introTitle: string;
+    introSub: string;
+    introSteps: [string, string, string];
+    safetyPresetsLabel: string;
+    presetSafe: string;
+    presetBalanced: string;
+    presetHigher: string;
+    tipCollateralRatio: string;
+    tipLiqPrice: string;
+    tipGasReserve: string;
+    tipAutoRate: string;
+    priceDropBuffer: string;
     wethBridged: string;
     gnotNative: string;
     wethSub: string;
@@ -285,6 +310,20 @@ export interface Dictionary {
     wethFaucetAmount: string;
   };
   earn: {
+    introBadge: string;
+    introTitle: string;
+    introSub: string;
+    introSteps: [string, string, string];
+    estReturnsTitle: string;
+    estMonthly: string;
+    estYearly: string;
+    cooldownRuleLabel: string;
+    cooldownRuleVal: string;
+    revenueSplitLabel: string;
+    revenueSplitVal: string;
+    zeroInflationLabel: string;
+    zeroInflationVal: string;
+    technicalStateToggle: string;
     poolTitle: string;
     poolSub: string;
     totalApr: string;
@@ -342,6 +381,20 @@ export interface Dictionary {
     emptyDustSweep: string;
   };
   redeem: {
+    introBadge: string;
+    introTitle: string;
+    introSub: string;
+    introSteps: [string, string, string];
+    venueRedeem: string;
+    venuePsm: string;
+    tipBaseRate: string;
+    tipMaxFee: string;
+    tipQueueHead: string;
+    dynamicDepegFeeNote: string;
+    gateActive: string;
+    gateReserve: string;
+    gatePrice: string;
+    gateCap: string;
     comparisonTitle: string;
     comparisonSub: string;
     colRoute: string;
@@ -401,6 +454,14 @@ export interface Dictionary {
     usdcFaucetAmount: string;
   };
   por: {
+    introBadge: string;
+    introTitle: string;
+    introSub: string;
+    introSteps: [string, string, string];
+    safetyHeader: string;
+    allChecksPassed: string;
+    waitingActivation: string;
+    explorerNames: [string, string, string, string, string, string, string, string];
     awaitingDeploy: string;
     nilAllOk: string;
     violation: string;
@@ -525,6 +586,27 @@ export interface Dictionary {
     signWithAdena: string;
     connectError: string;
     pullError: string;
+    stepsTitle: string;
+    networkFeeLabel: string;
+    showTechnical: string;
+    hideTechnical: string;
+    stepFallback: string;
+    stepLabels: {
+      Approve: string;
+      OpenVaultUgnot: string;
+      OpenVaultGRC20: string;
+      AdjustVault: string;
+      CloseVault: string;
+      SetRateDelegate: string;
+      Deposit: string;
+      Withdraw: string;
+      ClaimGains: string;
+      CompoundYield: string;
+      Redeem: string;
+      SwapInToAUSD: string;
+      SwapOutFromAUSD: string;
+      Faucet: string;
+    };
   };
   toasts: {
     rpcFailed: string;

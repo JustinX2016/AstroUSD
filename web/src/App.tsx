@@ -128,6 +128,9 @@ function Shell() {
                   <Wallet size={13} /> {t.common.connectAdena}
                 </button>
               )}
+              {net.faucetUrl || net.realms.mockWeth || net.realms.mockIbcUsdc ? (
+                <span className="hidden text-[11px] font-medium text-slate-400 md:inline">· {t.nav.faucetsHint}</span>
+              ) : null}
               {net.faucetUrl && (
                 <a
                   href={net.faucetUrl}
@@ -169,15 +172,24 @@ function Shell() {
         </main>
       ) : (
         <main className="mx-auto max-w-7xl px-4 pb-20 pt-6 sm:px-6">
-          {view.notes.length > 0 && (
-            <div className="mb-6 space-y-2">
-              {view.notes.map((n) => (
-                <Note key={n} tone={view.deployed ? "info" : "warn"}>
-                  {n}
-                </Note>
-              ))}
-            </div>
-          )}
+          {view.notices.length > 0 && (() => {
+            const topNotice = view.notices.includes("oracle_offline")
+              ? "oracle_offline"
+              : view.notices.includes("awaiting_activation")
+                ? "awaiting_activation"
+                : "por_pending";
+            const message =
+              topNotice === "oracle_offline"
+                ? t.common.statusOracleOffline
+                : topNotice === "awaiting_activation"
+                  ? fmt(t.common.statusAwaitingActivation, { chainId: net.chainId })
+                  : t.common.statusPorPending;
+            return (
+              <div className="mb-5">
+                <Note tone={topNotice === "oracle_offline" ? "warn" : "info"}>{message}</Note>
+              </div>
+            );
+          })()}
           <div key={tab} className="fade-up">
             {tab === "vaults" && <VaultsPage />}
             {tab === "earn" && <StabilityPoolPage />}

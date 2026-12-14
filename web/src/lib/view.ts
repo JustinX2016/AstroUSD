@@ -61,6 +61,8 @@ export interface UserVault {
   delegate: { enabled: boolean; minRateBps: number; maxRateBps: number };
 }
 
+export type ViewNotice = "oracle_offline" | "por_pending" | "awaiting_activation";
+
 export interface ProtocolView {
   deployed: boolean;
   pricesLive: boolean;
@@ -76,6 +78,7 @@ export interface ProtocolView {
   porMeta: { threshold: number; signerCount: number; blockHeight: number };
   invariants: InvariantCheck[];
   wallet: { ugnot: bigint; weth: bigint; ibcusdc: bigint; ausd: bigint };
+  notices: ViewNotice[];
   notes: string[];
 }
 
@@ -121,6 +124,7 @@ export function emptyView(net: AUSDNetworkConfig, caller = ""): ProtocolView {
     porMeta: { threshold: 3, signerCount: 4, blockHeight: 0 },
     invariants: [],
     wallet: { ugnot: 0n, weth: 0n, ibcusdc: 0n, ausd: 0n },
+    notices: [],
     notes: [],
   };
 }
@@ -166,6 +170,7 @@ function settle<T>(p: Promise<T>): Promise<T | undefined> {
 export async function loadLiveView(client: AUSDClient, caller: string | null): Promise<ProtocolView> {
   const net = client.config;
   const view = emptyView(net, caller ?? "");
+  const notices: ViewNotice[] = [];
   const notes: string[] = [];
 
   const [prices, por, branches, psm, supply] = await Promise.all([
@@ -182,6 +187,7 @@ export async function loadLiveView(client: AUSDClient, caller: string | null): P
     view.prices = prices;
     view.pricesLive = true;
   } else {
+    notices.push("oracle_offline");
     notes.push(`AstroOracle Pull-API (${net.aggregatorUrl}) is currently unreachable.`);
   }
 
@@ -190,6 +196,7 @@ export async function loadLiveView(client: AUSDClient, caller: string | null): P
     view.porMeta = { threshold: por.threshold, signerCount: por.signerCount, blockHeight: por.blockHeight };
     view.porLive = true;
   } else {
+    notices.push("por_pending");
     notes.push(`por_v2 realm not yet active at ${net.porRealm} (Pre-Flight Step 0).`);
   }
 
@@ -287,6 +294,7 @@ export async function loadLiveView(client: AUSDClient, caller: string | null): P
     }
   } else {
     view.deployed = false;
+    notices.push("awaiting_activation");
     notes.push(`Awaiting aUSD realm deployment on ${net.chainId} (${net.realms.cdpEngine}). Connect Adena once deployed to transact.`);
     view.branches = view.branches.map((b) => ({
       ...b,
@@ -305,6 +313,7 @@ export async function loadLiveView(client: AUSDClient, caller: string | null): P
     view.wallet = { ugnot: ugnot ?? 0n, ausd: ausd ?? 0n, weth: weth ?? 0n, ibcusdc: usdc ?? 0n };
   }
 
+  view.notices = notices;
   view.notes = notes;
   return view;
 }
