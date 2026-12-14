@@ -51,17 +51,30 @@ type CollateralPositionAdapter interface {
 // BranchRecord stores the isolated config, live state, redistribution accumulators,
 // and ascending interest-rate AVL index for a single collateral branch.
 type BranchRecord struct {
-	Config              types.BranchConfig
-	State               types.BranchState
-	Redist              math.RedistState
-	SortedVaultIndex    *avl.Tree     // "%06d:%020d" -> uint64 (vaultID)
-	TotalStake          uint64        // exact sum of open vault PrincipalDebt
-	WeightedDebtRateSum types_v2.U128 // exact sum of (v.PrincipalDebt * v.AnnualRateBps)
-	UnappliedRedistColl uint64        // redistributed collateral waiting for surviving vaults to settle
-	UnappliedRedistDebt uint64        // redistributed debt waiting for surviving vaults to settle
-	VaultCount          int
-	BadDebtAusd         uint64
-	PositionAdapter     CollateralPositionAdapter // Phase 2 reserved hook
+	Config                 types.BranchConfig
+	State                  types.BranchState
+	Redist                 math.RedistState
+	SortedVaultIndex       *avl.Tree     // "%06d:%020d" -> uint64 (vaultID)
+	TotalStake             uint64        // exact sum of open vault PrincipalDebt
+	WeightedDebtRateSum    types_v2.U128 // exact sum of (v.PrincipalDebt * v.AnnualRateBps)
+	TotalGasReserveAusd    uint64        // sum of open vault LiqGasReserveAusd in this branch (ECON-08)
+	UnappliedRedistColl    uint64        // redistributed collateral waiting for surviving vaults to settle
+	UnappliedRedistDebt    uint64        // redistributed debt waiting for surviving vaults to settle
+	VaultCount             int
+	BadDebtAusd            uint64
+	LastStreamTime         int64  // last branch-level interest stream timestamp (ECON-06)
+	StreamedInterestCredit uint64 // branch interest already streamed to SP/Reserve/Eco awaiting vault settle
+	StreamedInterestRem    uint64 // fractional numerator carry (< BpsScale*SecPerYear)
+	HourlyMintedUsed       uint64 // 1h leaky-bucket mint velocity accumulator (ECON-04)
+	LastMintVelocityTime   int64  // last mint velocity timestamp
+	PositionAdapter        CollateralPositionAdapter // Phase 2 reserved hook
+}
+
+type spInterestSyncer struct{}
+
+func (s *spInterestSyncer) SyncBranchInterest(cur realm, branchID string) uint64 {
+	_, spShare := accrueBranchInterestInternal(cur, mustGetBranch(branchID), time.Now().Unix(), false)
+	return spShare
 }
 
 var (
@@ -218,19 +231,31 @@ func syncRedistStrings(rec *BranchRecord) {
 	rec.State.RedistDebtPerDebt = fp.U128String(rec.Redist.LDebt)
 }
 
-// distributeProtocolFee mints `fee` aUSD and routes it 75% SP / 15% Reserve / 10% Ecosystem.
-// Every unit minted here is backed 1:1 by the corresponding increase in borrower PrincipalDebt.
-func distributeProtocolFee(cur realm, rec *BranchRecord, fee uint64) {
-	if fee == 0 {
+func mintProtocolFeeAusd(cur realm, to address, amount int64, accrued bool) {
+	if accrued {
+		ausd.MintAccruedInterest(cross(cur), to, amount)
 		return
+	}
+	ausd.Mint(cross(cur), to, amount)
+}
+
+// distributeProtocolFee mints `fee` aUSD and routes it 75% SP / 15% Reserve / 10% Ecosystem.
+// When accrued == true (borrow interest already owed by existing debt), it uses
+// ausd.MintAccruedInterest so MintPaused/GlobalDebtCap never forgive accrued interest (H-02).
+// Returns spShare so stability_pool's InterestSyncer can apply yield without cross-realm re-entrancy.
+func distributeProtocolFee(cur realm, rec *BranchRecord, fee uint64, accrued, notifySP bool) uint64 {
+	if fee == 0 {
+		return 0
 	}
 	spShare, resShare, ecoShare := math.SplitFee(fee)
 	if spShare > 0 {
-		ausd.Mint(cross(cur), spAddr, mustInt64(spShare))
-		stability_pool.DistributeInterest(cross(cur), rec.Config.BranchID, spShare)
+		mintProtocolFeeAusd(cur, spAddr, mustInt64(spShare), accrued)
+		if notifySP {
+			stability_pool.DistributeInterest(cross(cur), rec.Config.BranchID, spShare)
+		}
 	}
 	if resShare > 0 {
-		ausd.Mint(cross(cur), selfAddr, mustInt64(resShare))
+		mintProtocolFeeAusd(cur, selfAddr, mustInt64(resShare), accrued)
 		var ok bool
 		protocolReserveAusd, ok = fp.AddU64(protocolReserveAusd, resShare)
 		if !ok {
@@ -238,13 +263,73 @@ func distributeProtocolFee(cur realm, rec *BranchRecord, fee uint64) {
 		}
 	}
 	if ecoShare > 0 {
-		ausd.Mint(cross(cur), ecosystemAddr, mustInt64(ecoShare))
+		mintProtocolFeeAusd(cur, ecosystemAddr, mustInt64(ecoShare), accrued)
 	}
+	return spShare
+}
+
+// accrueBranchInterest continuously streams floor-bounded branch aggregate borrow interest into
+// stability_pool / Reserve / Ecosystem using WeightedDebtRateSum + remainder carry (ECON-06),
+// defeating semi-JIT SP sniping ahead of lazy vault settlement.
+func accrueBranchInterest(cur realm, rec *BranchRecord, now int64) uint64 {
+	agg, _ := accrueBranchInterestInternal(cur, rec, now, true)
+	return agg
+}
+
+func accrueBranchInterestInternal(cur realm, rec *BranchRecord, now int64, notifySP bool) (uint64, uint64) {
+	if rec.Config.Shutdown {
+		return 0, 0
+	}
+	if rec.LastStreamTime == 0 {
+		rec.LastStreamTime = now
+		return 0, 0
+	}
+	if now <= rec.LastStreamTime {
+		return 0, 0
+	}
+	if rec.WeightedDebtRateSum.IsZero() {
+		rec.LastStreamTime = now
+		rec.StreamedInterestRem = 0
+		return 0, 0
+	}
+	agg, rem, ok := math.AggregateInterestFloorWithRem(rec.WeightedDebtRateSum, now-rec.LastStreamTime, rec.StreamedInterestRem)
+	if !ok {
+		panic(types.ErrOverflow)
+	}
+	rec.LastStreamTime = now
+	rec.StreamedInterestRem = rem
+	var spShare uint64
+	if agg > 0 {
+		rec.StreamedInterestCredit, ok = fp.AddU64(rec.StreamedInterestCredit, agg)
+		if !ok {
+			panic(types.ErrOverflow)
+		}
+		rec.State.TotalPrincipalDebt, ok = fp.AddU64(rec.State.TotalPrincipalDebt, agg)
+		if !ok {
+			panic(types.ErrOverflow)
+		}
+		avgRate := branchAvgRateBps(rec)
+		if avgRate > 0 && now > rec.State.LastAccrualTime {
+			if idx, okIdx := math.AccrueBorrowIndex(fp.MustParseU128(rec.State.BorrowIndex), avgRate, now-rec.State.LastAccrualTime); okIdx {
+				rec.State.BorrowIndex = fp.U128String(idx)
+			}
+		}
+		rec.State.LastAccrualTime = now
+		spShare = distributeProtocolFee(cur, rec, agg, true, notifySP)
+	}
+	return agg, spShare
+}
+
+// AccrueBranchInterest permissionlessly settles continuous branch-level interest to SP/Reserve/Eco.
+func AccrueBranchInterest(cur realm, branchID string) uint64 {
+	return accrueBranchInterest(cur, mustGetBranch(branchID), time.Now().Unix())
 }
 
 // settleVault applies pending redistribution rewards/debt and continuous accrued interest
-// to vault v, updating branch stake/debt/rate totals and minting the interest revenue split.
+// to vault v, reconciling against already-streamed branch interest without forgiving debt (H-02, ECON-06).
 func settleVault(cur realm, rec *BranchRecord, v *types.Vault, now int64) (interest uint64) {
+	accrueBranchInterest(cur, rec, now)
+
 	snapC := fp.MustParseU128(v.RedistCollSnapshot)
 	snapD := fp.MustParseU128(v.RedistDebtSnapshot)
 	pendingColl, pendingDebt, err := math.PendingRedist(v.PrincipalDebt, rec.Redist, snapC, snapD)
@@ -270,16 +355,9 @@ func settleVault(cur realm, rec *BranchRecord, v *types.Vault, now int64) (inter
 	if !ok {
 		panic(types.ErrOverflow)
 	}
-	// Never brick Repay/Close/Liquidate/Redeem when aUSD minting is paused or at GlobalDebtCap:
-	// cap accrued interest to currently mintable supply so TotalSupply == TotalDebt stays exact.
-	if interest > 0 {
-		if ausd.MintPaused() {
-			interest = 0
-		} else {
-			interest = fp.MinU64(interest, ausd.MintHeadroom())
-		}
+	if now > v.LastInterestTime {
+		v.LastInterestTime = now
 	}
-	v.LastInterestTime = now
 
 	debtInc, ok := fp.AddU64(pendingDebt, interest)
 	if !ok {
@@ -297,7 +375,7 @@ func settleVault(cur realm, rec *BranchRecord, v *types.Vault, now int64) (inter
 		}
 		addWeightedRate(rec, v.PrincipalDebt, v.AnnualRateBps)
 
-		// pendingDebt was already inside TotalPrincipalDebt when redistributed; add any ceil excess + interest.
+		// pendingDebt was already inside TotalPrincipalDebt when redistributed; add any ceil excess.
 		if pendingDebt > rec.UnappliedRedistDebt {
 			ceilExcess := pendingDebt - rec.UnappliedRedistDebt
 			rec.UnappliedRedistDebt = 0
@@ -309,19 +387,23 @@ func settleVault(cur realm, rec *BranchRecord, v *types.Vault, now int64) (inter
 			rec.UnappliedRedistDebt -= pendingDebt
 		}
 		if interest > 0 {
-			rec.State.TotalPrincipalDebt, ok = fp.AddU64(rec.State.TotalPrincipalDebt, interest)
-			if !ok {
-				panic(types.ErrOverflow)
-			}
-			// Update branch BorrowIndex for observability
-			avgRate := branchAvgRateBps(rec)
-			if avgRate > 0 && now > rec.State.LastAccrualTime {
-				if idx, okIdx := math.AccrueBorrowIndex(fp.MustParseU128(rec.State.BorrowIndex), avgRate, now-rec.State.LastAccrualTime); okIdx {
-					rec.State.BorrowIndex = fp.U128String(idx)
+			alreadyStreamed := fp.MinU64(interest, rec.StreamedInterestCredit)
+			rec.StreamedInterestCredit -= alreadyStreamed
+			netNewInterest := interest - alreadyStreamed
+			if netNewInterest > 0 {
+				rec.State.TotalPrincipalDebt, ok = fp.AddU64(rec.State.TotalPrincipalDebt, netNewInterest)
+				if !ok {
+					panic(types.ErrOverflow)
 				}
+				avgRate := branchAvgRateBps(rec)
+				if avgRate > 0 && now > rec.State.LastAccrualTime {
+					if idx, okIdx := math.AccrueBorrowIndex(fp.MustParseU128(rec.State.BorrowIndex), avgRate, now-rec.State.LastAccrualTime); okIdx {
+						rec.State.BorrowIndex = fp.U128String(idx)
+					}
+				}
+				rec.State.LastAccrualTime = now
+				distributeProtocolFee(cur, rec, netNewInterest, true, true)
 			}
-			rec.State.LastAccrualTime = now
-			distributeProtocolFee(cur, rec, interest)
 		}
 	}
 	return interest
@@ -346,11 +428,54 @@ func effectiveVaultDebt(v *types.Vault) uint64 {
 	return d
 }
 
+func branchEffectiveDebt(rec *BranchRecord) uint64 {
+	d, ok := fp.AddU64(rec.State.TotalPrincipalDebt, rec.TotalGasReserveAusd)
+	if !ok {
+		panic(types.ErrOverflow)
+	}
+	return d
+}
+
+func checkBranchMintVelocity(rec *BranchRecord, mintAusd uint64, now int64) (uint64, int64, bool) {
+	maxH := rec.Config.MaxHourlyMintAusd
+	if maxH == 0 || mintAusd == 0 {
+		return rec.HourlyMintedUsed, rec.LastMintVelocityTime, true
+	}
+	if rec.LastMintVelocityTime == 0 {
+		if mintAusd > maxH {
+			return 0, 0, false
+		}
+		return mintAusd, now, true
+	}
+	curUsed := rec.HourlyMintedUsed
+	if now > rec.LastMintVelocityTime {
+		dt := now - rec.LastMintVelocityTime
+		if dt >= types.MintVelocityWindowSec {
+			curUsed = 0
+		} else {
+			decayed, ok := fp.MulDiv64Floor(maxH, uint64(dt), uint64(types.MintVelocityWindowSec))
+			if !ok {
+				curUsed = 0
+			} else {
+				curUsed = fp.SatSubU64(curUsed, decayed)
+			}
+		}
+	} else {
+		now = rec.LastMintVelocityTime
+	}
+	nextUsed, ok := fp.AddU64(curUsed, mintAusd)
+	if !ok || nextUsed > maxH {
+		return 0, 0, false
+	}
+	return nextUsed, now, true
+}
+
 func isBranchRecoveryMode(rec *BranchRecord, priceUsd8 uint64) bool {
-	if rec.State.TotalPrincipalDebt == 0 {
+	effDebt := branchEffectiveDebt(rec)
+	if effDebt == 0 {
 		return false
 	}
-	tcr := math.TCRBps(rec.State.TotalCollateral, priceUsd8, rec.Config.CollateralDecimals, rec.State.TotalPrincipalDebt)
+	tcr := math.TCRBps(rec.State.TotalCollateral, priceUsd8, rec.Config.CollateralDecimals, effDebt)
 	return tcr < rec.Config.CCRBps
 }
 
@@ -360,6 +485,9 @@ func removeVaultRecords(rec *BranchRecord, v *types.Vault) {
 	rec.SortedVaultIndex.Remove(rateKey(v.AnnualRateBps, v.ID))
 	if rec.VaultCount > 0 {
 		rec.VaultCount--
+	}
+	if rec.VaultCount == 0 {
+		rec.StreamedInterestRem = 0
 	}
 	rec.TotalStake = fp.SatSubU64(rec.TotalStake, v.PrincipalDebt)
 	subWeightedRate(rec, v.PrincipalDebt, v.AnnualRateBps)
@@ -372,7 +500,7 @@ func changeVaultRate(cur realm, rec *BranchRecord, v *types.Vault, newRateBps ui
 	if newRateBps == v.AnnualRateBps {
 		return 0
 	}
-	rateFee, ok := math.RateChangeFee(v.PrincipalDebt, newRateBps, now, v.LastRateChangeTime, rec.Config.RateCooldownSec)
+	rateFee, ok := math.RateChangeFee(v.PrincipalDebt, v.AnnualRateBps, newRateBps, now, v.LastRateChangeTime, rec.Config.RateCooldownSec)
 	if !ok {
 		panic(types.ErrOverflow)
 	}
@@ -394,7 +522,7 @@ func changeVaultRate(cur realm, rec *BranchRecord, v *types.Vault, newRateBps ui
 		if !ok {
 			panic(types.ErrOverflow)
 		}
-		distributeProtocolFee(cur, rec, rateFee)
+		distributeProtocolFee(cur, rec, rateFee, false, true)
 	}
 
 	v.AnnualRateBps = newRateBps
@@ -429,9 +557,12 @@ func RegisterBranch(cur realm, cfg types.BranchConfig) {
 	}
 	branches.Set(cfg.BranchID, rec)
 
-	if cfg.Kind != types.BranchLPNFTFuture && !stability_pool.HasPool(cfg.BranchID) {
-		if stability_pool.EngineAddress() == selfAddr {
+	if cfg.Kind != types.BranchLPNFTFuture && stability_pool.EngineAddress() == selfAddr {
+		if !stability_pool.HasPool(cfg.BranchID) {
 			stability_pool.RegisterPool(cross(cur), cfg.BranchID, cfg.Kind, cfg.TokenRegistryKey, cfg.CollateralDecimals, 0)
+		}
+		if !stability_pool.HasInterestSyncer() {
+			stability_pool.SetInterestSyncer(cross(cur), &spInterestSyncer{})
 		}
 	}
 
@@ -554,6 +685,46 @@ func SetBranchMintPaused(cur realm, branchID string, p bool) {
 	chain.Emit("BranchMintPausedSet", "branch_id", branchID, "paused", strconv.FormatBool(p))
 }
 
+// BindInterestSyncer attaches cdp_engine's continuous interest sync hook to stability_pool (admin only).
+func BindInterestSyncer(cur realm) {
+	assertAdmin(cur)
+	if stability_pool.EngineAddress() != selfAddr {
+		panic(types.ErrEngineNotSet)
+	}
+	stability_pool.SetInterestSyncer(cross(cur), &spInterestSyncer{})
+}
+
+// SetBranchMintVelocityCap updates the 1-hour leaky-bucket mint cap for branchID (admin only; 0 disables).
+func SetBranchMintVelocityCap(cur realm, branchID string, maxHourlyAusd uint64) {
+	assertAdmin(cur)
+	rec := mustGetBranch(branchID)
+	rec.Config.MaxHourlyMintAusd = maxHourlyAusd
+	chain.Emit("BranchMintVelocityCapSet", "branch_id", branchID, "max_hourly_ausd", strconv.FormatUint(maxHourlyAusd, 10))
+}
+
+// TopUpProtocolReserve allows anyone to donate aUSD directly into the in-contract bad-debt buffer (ECON-03).
+func TopUpProtocolReserve(cur realm, amount uint64) {
+	if amount == 0 || amount > maxInt64 {
+		panic(types.ErrInvalidAmount)
+	}
+	caller := cur.Previous().Address()
+	if !caller.IsValid() {
+		panic(types.ErrInvalidAddress)
+	}
+	pre := ausd.BalanceOf(selfAddr)
+	ausd.TransferFrom(cross(cur), caller, selfAddr, int64(amount))
+	post := ausd.BalanceOf(selfAddr)
+	if post < pre || uint64(post-pre) != amount {
+		panic(types.ErrFundsNotReceived)
+	}
+	var ok bool
+	protocolReserveAusd, ok = fp.AddU64(protocolReserveAusd, amount)
+	if !ok {
+		panic(types.ErrOverflow)
+	}
+	chain.Emit("ProtocolReserveToppedUp", "from", caller.String(), "amount", strconv.FormatUint(amount, 10))
+}
+
 // SetBranchDebtCap updates the branch debt cap (admin only).
 func SetBranchDebtCap(cur realm, branchID string, cap uint64) {
 	assertAdmin(cur)
@@ -669,6 +840,14 @@ func openVaultInternal(cur realm, rec *BranchRecord, owner address, collAmount, 
 	pd := oracle_adapter.VerifyLatestOrNewer(cross(cur), rec.Config.OracleFeedID, packedObs, 0)
 	oracle_adapter.AssertDebtExpansionAllowed(rec.Config.OracleFeedID)
 
+	now := time.Now().Unix()
+	accrueBranchInterest(cur, rec, now)
+
+	nextVelUsed, nextVelTime, okVel := checkBranchMintVelocity(rec, mintAusd, now)
+	if !okVel {
+		panic(types.ErrMintVelocityExceeded)
+	}
+
 	totalVaultDebt, ok := fp.AddU64(mintAusd, rec.Config.LiqGasReserveAusd)
 	if !ok {
 		panic(types.ErrOverflow)
@@ -692,13 +871,16 @@ func openVaultInternal(cur realm, rec *BranchRecord, owner address, collAmount, 
 	if isBranchRecoveryMode(rec, pd.Price) && icr < rec.Config.CCRBps {
 		panic(types.ErrBelowCCR)
 	}
-	// Also forbid opening a vault that pushes the branch INTO Recovery Mode if it wasn't above CCR
-	postTCR := math.TCRBps(newBranchColl, pd.Price, rec.Config.CollateralDecimals, newBranchDebt)
+	// Include LiqGasReserveAusd in postTCR liability denominator (ECON-08).
+	postBranchEffDebt, okED := fp.AddU64(newBranchDebt, rec.TotalGasReserveAusd+rec.Config.LiqGasReserveAusd)
+	if !okED {
+		panic(types.ErrOverflow)
+	}
+	postTCR := math.TCRBps(newBranchColl, pd.Price, rec.Config.CollateralDecimals, postBranchEffDebt)
 	if postTCR < rec.Config.CCRBps && icr < rec.Config.CCRBps {
 		panic(types.ErrBelowCCR)
 	}
 
-	now := time.Now().Unix()
 	nextVaultID++
 	vid := nextVaultID
 	v := &types.Vault{
@@ -722,6 +904,12 @@ func openVaultInternal(cur realm, rec *BranchRecord, owner address, collAmount, 
 	rec.VaultCount++
 	rec.State.TotalCollateral = newBranchColl
 	rec.State.TotalPrincipalDebt = newBranchDebt
+	rec.TotalGasReserveAusd, ok = fp.AddU64(rec.TotalGasReserveAusd, rec.Config.LiqGasReserveAusd)
+	if !ok {
+		panic(types.ErrOverflow)
+	}
+	rec.HourlyMintedUsed = nextVelUsed
+	rec.LastMintVelocityTime = nextVelTime
 	rec.TotalStake, ok = fp.AddU64(rec.TotalStake, mintAusd)
 	if !ok {
 		panic(types.ErrOverflow)
@@ -772,9 +960,9 @@ func OpenVaultGRC20(cur realm, branchID string, collAmount, mintAusd, annualRate
 	if rec.Config.Kind != types.BranchBridgedGRC20 {
 		panic(types.ErrInvalidConfig)
 	}
-	// CRITICAL: verify por_v2 bridge solvency FIRST before touching user tokens or minting.
+	// CRITICAL: verify por_v2 bridge solvency + same-block GRC-20 TotalSupply FIRST before touching user tokens or minting (ECON-04).
 	if rec.Config.PoRReserveID != "" {
-		por_guard.AssertBridgeHealthy(rec.Config.PoRReserveID)
+		por_guard.AssertBridgeHealthyWithSupply(rec.Config.PoRReserveID, rec.Config.TokenRegistryKey)
 	}
 	if collAmount == 0 || collAmount > maxInt64 {
 		panic(types.ErrInvalidAmount)
@@ -810,6 +998,10 @@ func AdjustVault(
 	if isUgnot != (rec.Config.Kind == types.BranchNativeUgnot) {
 		panic(types.ErrInvalidConfig)
 	}
+	// Reject pure no-op calls so AdjustVault cannot be abused as an empty state-touch (H-02).
+	if addColl == 0 && withdrawColl == 0 && mintAusd == 0 && repayAusd == 0 && (newRateBps == 0 || newRateBps == v.AnnualRateBps) {
+		panic(types.ErrInvalidAmount)
+	}
 
 	now := time.Now().Unix()
 	inCooldownFee := newRateBps > 0 && newRateBps != v.AnnualRateBps && math.InRateCooldown(now, v.LastRateChangeTime, rec.Config.RateCooldownSec)
@@ -823,11 +1015,17 @@ func AdjustVault(
 			panic(types.ErrMintPaused)
 		}
 		if rec.Config.PoRReserveID != "" {
-			por_guard.AssertBridgeHealthy(rec.Config.PoRReserveID)
+			por_guard.AssertBridgeHealthyWithSupply(rec.Config.PoRReserveID, rec.Config.TokenRegistryKey)
 		}
 		pd := oracle_adapter.VerifyLatestOrNewer(cross(cur), rec.Config.OracleFeedID, packedObs, 0)
 		oracle_adapter.AssertDebtExpansionAllowed(rec.Config.OracleFeedID)
 		verifiedPrice = pd.Price
+	}
+
+	// Verify 1h mint velocity cap before pulling tokens or mutating state (ECON-04).
+	nextVelUsed, nextVelTime, okVel := checkBranchMintVelocity(rec, mintAusd, now)
+	if !okVel {
+		panic(types.ErrMintVelocityExceeded)
 	}
 
 	// Verify ugnot attachment early for direct user calls (no token movement; OriginSend is already attached).
@@ -863,7 +1061,7 @@ func AdjustVault(
 		if !rec.Config.IsRateInBounds(newRateBps) {
 			panic(types.ErrRateOutOfBounds)
 		}
-		estRateFee, ok = math.RateChangeFee(v.PrincipalDebt, newRateBps, now, v.LastRateChangeTime, rec.Config.RateCooldownSec)
+		estRateFee, ok = math.RateChangeFee(v.PrincipalDebt, v.AnnualRateBps, newRateBps, now, v.LastRateChangeTime, rec.Config.RateCooldownSec)
 		if !ok {
 			panic(types.ErrOverflow)
 		}
@@ -932,7 +1130,11 @@ func AdjustVault(
 		if repayAusd > 0 {
 			postBranchDebt = fp.SatSubU64(postBranchDebt, repayAusd)
 		}
-		postTCR := math.TCRBps(postBranchColl, verifiedPrice, rec.Config.CollateralDecimals, postBranchDebt)
+		postBranchEffDebt, okBED := fp.AddU64(postBranchDebt, rec.TotalGasReserveAusd)
+		if !okBED {
+			panic(types.ErrOverflow)
+		}
+		postTCR := math.TCRBps(postBranchColl, verifiedPrice, rec.Config.CollateralDecimals, postBranchEffDebt)
 		if (isBranchRecoveryMode(rec, verifiedPrice) || postTCR < rec.Config.CCRBps) && icr < rec.Config.CCRBps {
 			panic(types.ErrBelowCCR)
 		}
@@ -941,6 +1143,10 @@ func AdjustVault(
 	// Pull GRC-20 collateral only after every pre-validation check passes (clean under revive too).
 	if !isUgnot && addColl > 0 {
 		pullGRC20Collateral(cur, rec.Config.TokenRegistryKey, caller, addColl)
+	}
+	if mintAusd > 0 {
+		rec.HourlyMintedUsed = nextVelUsed
+		rec.LastMintVelocityTime = nextVelTime
 	}
 
 	// Optional rate adjustment (charges 7-day cooldown fee if within RateCooldownSec).
@@ -1041,6 +1247,7 @@ func CloseVault(cur realm, vaultID uint64, packedObs string) {
 	rec.State.TotalPrincipalDebt = fp.SatSubU64(rec.State.TotalPrincipalDebt, debtToRepay)
 	if gasReserve > 0 {
 		totalGasReserveAusd = fp.SatSubU64(totalGasReserveAusd, gasReserve)
+		rec.TotalGasReserveAusd = fp.SatSubU64(rec.TotalGasReserveAusd, gasReserve)
 	}
 
 	// Burn borrower's principal debt & retire the engine-held gas reserve.

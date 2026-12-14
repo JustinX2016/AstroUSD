@@ -25,6 +25,7 @@ import (
 	"gno.land/p/ausd/types"
 	"gno.land/r/astrooracle/por_v2"
 	"gno.land/r/ausd/oracle_adapter"
+	"gno.land/r/nt/grc20reg/v0"
 )
 
 const (
@@ -82,6 +83,102 @@ func IsBridgeUndercollateralized(reserveID string) (bool, string) {
 // and panics with a wrapped types.ErrBridgeUnhealthy (carrying the por_v2 reason) if not.
 func AssertBridgeHealthy(reserveID string) {
 	ok, reason := por_v2.AssertMintAllowed(reserveID, 0)
+	if !ok {
+		panic(&GuardError{
+			Base:   types.ErrBridgeUnhealthy,
+			Reason: reserveID + ": " + reason,
+		})
+	}
+}
+
+func extractJSONUintField(obj, key string) (uint64, bool) {
+	needle := `"` + key + `":`
+	idx := strings.Index(obj, needle)
+	if idx < 0 {
+		return 0, false
+	}
+	s := obj[idx+len(needle):]
+	end := 0
+	for end < len(s) && s[end] >= '0' && s[end] <= '9' {
+		end++
+	}
+	if end == 0 {
+		return 0, false
+	}
+	v, err := strconv.ParseUint(s[:end], 10, 64)
+	if err != nil {
+		return 0, false
+	}
+	return v, true
+}
+
+// parsePoRReserveSnapshot parses reserves_scaled, decimals, and min_backing_bps for reserveID
+// from por_v2.ExportPoRJSON() without introducing any dependency changes on por_v2.
+func parsePoRReserveSnapshot(rawJSON, reserveID string) (reservesScaled uint64, decimals uint8, minBackingBps uint64, ok bool) {
+	needle := `"reserve_id":"` + reserveID + `"`
+	idx := strings.Index(rawJSON, needle)
+	if idx < 0 {
+		return 0, 0, 0, false
+	}
+	tail := rawJSON[idx:]
+	endObj := strings.Index(tail, "}")
+	if endObj < 0 {
+		return 0, 0, 0, false
+	}
+	obj := tail[:endObj+1]
+	res, okR := extractJSONUintField(obj, "reserves_scaled")
+	dec, okD := extractJSONUintField(obj, "decimals")
+	minBps, okM := extractJSONUintField(obj, "min_backing_bps")
+	if !okR || !okD || !okM || dec > uint64(types.MaxCollateralDecimals) {
+		return 0, 0, 0, false
+	}
+	return res, uint8(dec), minBps, true
+}
+
+// IsBridgeHealthyWithSupply enforces all five por_v2 bridge checks PLUS a same-block
+// live GRC-20 TotalSupply <= attested reserves backing check (ECON-04), catching infinite
+// bridge mints on Gno.land immediately in Block N before the next off-chain attestation.
+func IsBridgeHealthyWithSupply(reserveID, tokenRegKey string) (bool, string) {
+	ok, reason := por_v2.AssertMintAllowed(reserveID, 0)
+	if !ok {
+		return false, reason
+	}
+	if tokenRegKey == "" {
+		return true, "ok"
+	}
+	tok := grc20reg.Get(tokenRegKey)
+	if tok == nil {
+		return false, "token_not_registered"
+	}
+	rawSup := tok.TotalSupply()
+	if rawSup < 0 {
+		return false, "invalid_token_supply"
+	}
+	reservesScaled, porDec, minBackingBps, okSnap := parsePoRReserveSnapshot(por_v2.ExportPoRJSON(), reserveID)
+	if !okSnap {
+		return false, "por_snapshot_unavailable"
+	}
+	tokDec := tok.GetDecimals()
+	if tokDec < 0 || tokDec > int(types.MaxCollateralDecimals) {
+		return false, "invalid_token_decimals"
+	}
+	liveSupScaled, okScale := fp.NormalizeToScale(uint64(rawSup), uint8(tokDec), porDec, true)
+	if !okScale {
+		return false, "supply_scale_overflow"
+	}
+	if liveSupScaled == 0 {
+		return true, "ok"
+	}
+	backingBps, okDiv := fp.MulDiv64Floor(reservesScaled, fp.BpsScale, liveSupScaled)
+	if !okDiv || backingBps < minBackingBps {
+		return false, "live_supply_exceeds_por_reserves"
+	}
+	return true, "ok"
+}
+
+// AssertBridgeHealthyWithSupply panics ErrBridgeUnhealthy if PoR or same-block live supply fails.
+func AssertBridgeHealthyWithSupply(reserveID, tokenRegKey string) {
+	ok, reason := IsBridgeHealthyWithSupply(reserveID, tokenRegKey)
 	if !ok {
 		panic(&GuardError{
 			Base:   types.ErrBridgeUnhealthy,

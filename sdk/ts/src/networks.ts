@@ -8,9 +8,9 @@ export const MAINNET_NAMESPACE = "nym-astro000";
 export const ASTROORACLE_AGGREGATOR_URL = "https://www.astroteam.site/api/pull";
 export const ASTROORACLE_POR_URL = "https://www.astroteam.site/api/por";
 
-/** Builds the `r/ausd/*` realm map for a namespace (empty namespace = gnodev local paths). */
-export function ausdRealmsFor(namespace: string, withMocks: boolean): AUSDRealms {
-  const base = namespace ? `gno.land/r/${namespace}/ausd` : "gno.land/r/ausd";
+/** Builds the `r/<prefix>/*` realm map for a namespace (empty namespace = gnodev local paths). */
+export function ausdRealmsFor(namespace: string, withMocks: boolean, prefix = "ausd"): AUSDRealms {
+  const base = namespace ? `gno.land/r/${namespace}/${prefix}` : `gno.land/r/${prefix}`;
   const realms: AUSDRealms = {
     ausd: `${base}/ausd`,
     oracleAdapter: `${base}/oracle_adapter`,
@@ -56,7 +56,7 @@ export function ugnotBranch(): BranchPreset {
   };
 }
 
-/** Branch 2 — Bridged wETH guarded by por_v2 `WETH_BRIDGE` (8 dec on onyx-1/dev mock_weth, 18 dec on mainnet). */
+/** Branch 2 — Bridged wETH guarded by por_v2 `WETH_BRIDGE` (8 dec across all networks to prevent uint64 overflow). */
 export function wethBranch(tokenRealm: string, collateralDecimals = 8): BranchPreset {
   return {
     branchId: "weth",
@@ -108,13 +108,14 @@ function buildPreset(params: {
   faucetUrl?: string;
   explorerUrl?: string;
   namespace: string;
+  prefix?: string;
   withMocks: boolean;
   aggregatorUrl: string;
   porUrl?: string;
   wethToken?: string;
   ibcUsdcToken?: string;
 }): AUSDNetworkConfig {
-  const realms = ausdRealmsFor(params.namespace, params.withMocks);
+  const realms = ausdRealmsFor(params.namespace, params.withMocks, params.prefix ?? "ausd");
   const wethToken = params.wethToken ?? realms.mockWeth ?? "";
   const usdcToken = params.ibcUsdcToken ?? realms.mockIbcUsdc ?? "";
   return {
@@ -132,14 +133,14 @@ function buildPreset(params: {
     aggregatorUrl: params.aggregatorUrl,
     porUrl: params.porUrl,
     realms,
-    branches: [ugnotBranch(), wethBranch(wethToken, params.withMocks ? 8 : 18)],
+    branches: [ugnotBranch(), wethBranch(wethToken, 8)],
     psmAssets: [ibcUsdcPsmAsset(usdcToken)],
     astroPerpUrl: `${params.gnowebUrl}/r/${params.namespace || "astroperp"}${params.namespace ? "/astroperp_v2/engine" : "/engine"}`,
     requestTimeoutMs: 8000,
   };
 }
 
-/** Gno.land Onyx testnet — live `oracle_v2` + `por_v2` + `r/ausd/*` (with mock bridged tokens). */
+/** Gno.land Onyx testnet — live `oracle_v2` + `por_v2` + `r/<ns>/ausd_v2/*` (with mock bridged tokens). */
 export const ONYX_PRESET: AUSDNetworkConfig = buildPreset({
   id: "onyx",
   label: "Gno.land Onyx Testnet",
@@ -153,6 +154,7 @@ export const ONYX_PRESET: AUSDNetworkConfig = buildPreset({
   faucetUrl: "https://onyx.testnets.gno.land/faucet",
   explorerUrl: "https://gnoscan.io",
   namespace: ONYX_NAMESPACE,
+  prefix: "ausd_v2",
   withMocks: true,
   aggregatorUrl: ASTROORACLE_AGGREGATOR_URL,
   porUrl: ASTROORACLE_POR_URL,

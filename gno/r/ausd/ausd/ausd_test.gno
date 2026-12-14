@@ -90,7 +90,59 @@ func TestAusdLifecycle(cur realm, t *testing.T) {
 	}
 	setCtx(adm)
 	mustPanic(t, "cap > int64", types.ErrInvalidConfig, func() { SetGlobalDebtCap(cross(cur), 1<<63) })
+
+	// ---- H-02: MintAccruedInterest bypasses saturated globalDebtCap & MintPaused (minter-only)
+	setCtx(alice)
+	mustPanic(t, "non-minter MintAccruedInterest", types.ErrUnauthorized, func() {
+		MintAccruedInterest(cross(cur), alice, 1_000_000)
+	})
+	setCtx(minter)
+	// Cap is still 600M and TotalSupply is 600M (MintHeadroom == 0)
+	MintAccruedInterest(cross(cur), bob, 10_000_000)
+	if TotalSupply() != 610_000_000 || BalanceOf(bob) != 110_000_000 {
+		t.Fatalf("MintAccruedInterest at cap failed: supply=%d bob=%d", TotalSupply(), BalanceOf(bob))
+	}
+	setCtx(adm)
+	SetMintPaused(cross(cur), true)
+	setCtx(minter)
+	MintAccruedInterest(cross(cur), bob, 5_000_000)
+	if TotalSupply() != 615_000_000 {
+		t.Fatalf("MintAccruedInterest while paused failed: supply=%d", TotalSupply())
+	}
+	// Burn extra interest-minted 15M so downstream balance/supply assertions stay invariant
+	setCtx(bob)
+	Burn(cross(cur), 15_000_000)
+	setCtx(adm)
+	SetMintPaused(cross(cur), false)
 	SetGlobalDebtCap(cross(cur), DefaultGlobalDebtCap)
+
+	// ---- H-01: Supply TWAP ignores same-block flash mint even after 48h idle window
+	if got := TotalSupplyTWAP(types.DefaultPSMSupplyRefWindowSec); got != 0 {
+		t.Fatalf("same-block supply TWAP at T0 should be 0, got %d", got)
+	}
+	setCtxTime := func(caller address, ts int64) {
+		ctx := testing.GetContext()
+		ctx.ChainID = "dev"
+		ctx.Height = 100
+		ctx.Time = time.Unix(ts, 0)
+		ctx.OriginCaller = caller
+		ctx.CurrentRealm = testing.NewUserRealm(caller)
+		testing.SetContext(ctx)
+	}
+	// After 12h with 600M supply, TWAP is ~50% (300M)
+	setCtxTime(alice, 1_700_000_000+43_200)
+	if got := TotalSupplyTWAP(86_400); got != 300_000_000 {
+		t.Fatalf("12h TWAP = %d, want 300000000", got)
+	}
+	// After 48h completely idle, a same-block +300M flash mint MUST NOT inflate TWAP above 600M!
+	setCtxTime(minter, 1_700_000_000+172_800)
+	Mint(cross(cur), bob, 300_000_000)
+	if got := TotalSupplyTWAP(86_400); got != 600_000_000 {
+		t.Fatalf("48h-idle flash-mint inflated TWAP to %d, want 600000000", got)
+	}
+	setCtxTime(bob, 1_700_000_000+172_800)
+	Burn(cross(cur), 300_000_000)
+	setCtx(adm)
 
 	// ---- pause: guardian may pause, only admin may unpause
 	SetGuardian(cross(cur), guard)

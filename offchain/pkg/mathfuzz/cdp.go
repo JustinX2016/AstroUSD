@@ -68,16 +68,17 @@ func VaultICRBps(collAmount, priceUsd8 uint64, collDec uint8, totalDebtAusd uint
 // implies the exact rational ratio is >= minBps (protocol-safe).
 func MeetsRatio(icrBps, minBps uint64) bool { return icrBps >= minBps }
 
-// RateChangeFeeAusd charges ceil(totalDebt * newRateBps * cooldownSec /
-// (BpsScale * SecPerYear)) when now - lastRateChange < cooldownSec, else 0.
-func RateChangeFeeAusd(totalDebtAusd, newRateBps uint64, lastRateChange, now, cooldownSec int64) (uint64, bool) {
+// RateChangeFeeAusd charges ceil(totalDebt * max(oldRateBps, newRateBps) * cooldownSec /
+// (BpsScale * SecPerYear)) when now - lastRateChange < cooldownSec, else 0 (ECON-05).
+func RateChangeFeeAusd(totalDebtAusd, oldRateBps, newRateBps uint64, lastRateChange, now, cooldownSec int64) (uint64, bool) {
 	if cooldownSec <= 0 || now-lastRateChange >= cooldownSec {
 		return 0, true
 	}
-	if totalDebtAusd == 0 || newRateBps == 0 {
+	effRate := MaxU64(oldRateBps, newRateBps)
+	if totalDebtAusd == 0 || effRate == 0 {
 		return 0, true
 	}
-	return MulDivU128x64ToU64Ceil(Mul64(totalDebtAusd, newRateBps), uint64(cooldownSec), BpsScale*SecPerYear)
+	return MulDivU128x64ToU64Ceil(Mul64(totalDebtAusd, effRate), uint64(cooldownSec), BpsScale*SecPerYear)
 }
 
 // Interest revenue split (RISK_AND_TOKENOMICS §3).

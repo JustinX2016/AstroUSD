@@ -717,7 +717,7 @@ if ($Bootstrap) {
         Invoke-RealmCall -PkgPath $EnginePath -Func "RegisterBranchParams" -CallArgs @(
             "ugnot", "NATIVE_UGNOT", "GNOT", "", "6", "GNOT/USD", "",
             "15000", "18000", "11500", "2000000", "500000",
-            "500", "50", "50", "5000", "604800", "500000000000", "43200", "50", "500"
+            "500", "50", "50", "5000", "604800", "500000000000", "21600", "50", "500"
         )
     } else {
         Write-Host "[SKIP] cdp_engine branch already registered: ugnot" -ForegroundColor Yellow
@@ -726,8 +726,9 @@ if ($Bootstrap) {
         Invoke-RealmCall -PkgPath $EnginePath -Func "RegisterBranchParams" -CallArgs @(
             "weth", "BRIDGED_GRC20", "wETH", $WethRegKey, "8", "ETH/USD", "WETH_BRIDGE",
             "12500", "15000", "11000", "10000000", "1000000",
-            "450", "50", "50", "5000", "604800", "500000000000", "43200", "50", "500"
+            "450", "50", "50", "5000", "604800", "500000000000", "21600", "50", "500"
         )
+        Invoke-RealmCall -PkgPath $EnginePath -Func "SetBranchMintVelocityCap" -CallArgs @("weth", "50000000000")
     } elseif ($WethRegKey) {
         Write-Host "[SKIP] cdp_engine branch already registered: weth" -ForegroundColor Yellow
     }
@@ -741,13 +742,19 @@ if ($Bootstrap) {
                 "ibcUSDC", $UsdcRegKey, "6", "USDC/USD", "IBCUSDC_BRIDGE",
                 "98500000", "10", "10", "250000000000", "2500"
             )
+            Invoke-RealmCall -PkgPath $PSMPath -Func "SetAssetMintVelocityCap" -CallArgs @("ibcUSDC", "25000000000")
         } else {
             Write-Host "[SKIP] psm asset already configured: ibcUSDC" -ForegroundColor Yellow
         }
     }
 
     # 7. Post-bootstrap CheckInvariants() across stability_pool, cdp_engine, psm
-    Write-Host "=== Verifying CheckInvariants() ===" -ForegroundColor Cyan
+    Write-Host "=== Verifying CheckInvariants() & InterestSyncer ===" -ForegroundColor Cyan
+    $hasSyncerOut = Query-RealmEval "$SPPath.HasInterestSyncer()"
+    if ($hasSyncerOut -notmatch '\(true\s+bool\)') {
+        throw "HasInterestSyncer() expected true on ${SPPath}: $hasSyncerOut"
+    }
+    Write-Host "[OK]   $SPPath.HasInterestSyncer() == true" -ForegroundColor Green
     foreach ($invRealm in @($SPPath, $EnginePath, $PSMPath)) {
         $invOut = Query-RealmEval "$invRealm.CheckInvariants()"
         if ($invOut -notmatch '(\(nil|\(undefined\))') {

@@ -206,6 +206,19 @@ func TestAggregateInterestAndIndex(t *testing.T) {
 	if a, ok := AggregateInterest(sum, 0); !ok || a != 0 {
 		t.Fatalf("agg dt 0")
 	}
+	// AggregateInterestFloorWithRem conservation across frequent streaming vs single vault accrual
+	var rem, streamed uint64
+	for step := 0; step < 30; step++ {
+		var q uint64
+		q, rem, ok = AggregateInterestFloorWithRem(sum, 86_400, rem)
+		if !ok || rem >= interestDenom {
+			t.Fatalf("stream step %d: q=%d rem=%d ok=%v", step, q, rem, ok)
+		}
+		streamed += q
+	}
+	if streamed > indiv || indiv-streamed > uint64(len(debts)) {
+		t.Fatalf("streamed floor=%d vs individual ceil=%d", streamed, indiv)
+	}
 	// index: 10% for one year -> 1.1
 	idx, ok := AccrueBorrowIndex(u(e18), 1_000, int64(fp.SecPerYear))
 	if !ok || idx.Lo != 1_100_000_000_000_000_000 {
@@ -229,25 +242,31 @@ func TestAggregateInterestAndIndex(t *testing.T) {
 
 func TestRateChangeFee(t *testing.T) {
 	cd := types.DefaultRateCooldownSec
-	// 1000 aUSD, new rate 10%, inside 7 days: 1e9*1000*604800/3.1536e11 = 1917808.2 -> 1917809
-	fee, ok := RateChangeFee(1_000_000_000, 1_000, 1_000_000, 1_000_000-100, cd)
+	// 1000 aUSD, old=400, new=1000, inside 7 days: 1e9*1000*604800/3.1536e11 = 1917808.2 -> 1917809
+	fee, ok := RateChangeFee(1_000_000_000, 400, 1_000, 1_000_000, 1_000_000-100, cd)
 	if !ok || fee != 1_917_809 {
 		t.Fatalf("fee %d", fee)
 	}
+	// Down-jump anti-evasion (ECON-05): jumping 800 bps -> 50 bps inside cooldown pays 7d at 800 bps!
+	downFee, ok := RateChangeFee(1_000_000_000, 800, 50, 1_000_000, 1_000_000-10, cd)
+	upFee, _ := RateChangeFee(1_000_000_000, 50, 800, 1_000_000, 1_000_000-10, cd)
+	if !ok || downFee != upFee || downFee != 1_534_247 {
+		t.Fatalf("down-jump fee mismatch: down=%d up=%d", downFee, upFee)
+	}
 	// exactly at cooldown boundary -> free
-	if fee, _ := RateChangeFee(1_000_000_000, 1_000, 1_000_000+cd, 1_000_000, cd); fee != 0 {
+	if fee, _ := RateChangeFee(1_000_000_000, 400, 1_000, 1_000_000+cd, 1_000_000, cd); fee != 0 {
 		t.Fatalf("boundary fee %d", fee)
 	}
-	if fee, _ := RateChangeFee(1_000_000_000, 1_000, 1_000_000+cd-1, 1_000_000, cd); fee == 0 {
+	if fee, _ := RateChangeFee(1_000_000_000, 400, 1_000, 1_000_000+cd-1, 1_000_000, cd); fee == 0 {
 		t.Fatalf("1s before boundary must charge")
 	}
-	if fee, _ := RateChangeFee(1_000_000_000, 1_000, 5, 0, 0); fee != 0 {
+	if fee, _ := RateChangeFee(1_000_000_000, 400, 1_000, 5, 0, 0); fee != 0 {
 		t.Fatalf("cooldown disabled")
 	}
 	if !InRateCooldown(10, 5, 6) || InRateCooldown(11, 5, 6) {
 		t.Fatalf("InRateCooldown")
 	}
-	if _, ok := RateChangeFee(maxU, maxU, 1, 0, types.MaxRateCooldownSec); ok {
+	if _, ok := RateChangeFee(maxU, maxU, maxU, 1, 0, types.MaxRateCooldownSec); ok {
 		t.Fatalf("overflow")
 	}
 }
@@ -1015,5 +1034,24 @@ func TestBaseRateIncreaseAndFees(t *testing.T) {
 	}
 	if f, ok := RedeemFeeAusd(1_000_000_000, 50); !ok || f != 5_000_000 {
 		t.Fatalf("fee amount exact %d", f)
+	}
+
+	// E18 base rate precision: 450 dust calls of 1 micro-aUSD against 100k aUSD MUST stay < 1 bps (H-03)
+	var dustBase uint64
+	for i := 0; i < 450; i++ {
+		dustBase = UpdateBaseRateE18OnRedeem(dustBase, 0, h, 1, 100_000_000_000, 450*BpsToE18)
+	}
+	if BaseRateE18ToBpsCeil(dustBase) > 1 {
+		t.Fatalf("450 dust redeems inflated bps to %d", BaseRateE18ToBpsCeil(dustBase))
+	}
+	// Capped at 450 bps (4.50e16): no multi-day overhang -> after 1 half-life (6h), fee strictly drops below 500 bps (ECON-07)
+	maxBaseE18 := 450 * BpsToE18
+	satBase := UpdateBaseRateE18OnRedeem(0, 0, h, 100_000_000_000, 100_000_000_000, maxBaseE18)
+	if satBase != maxBaseE18 || RedeemFeeBpsFromE18(satBase, 50, 500) != 500 {
+		t.Fatalf("saturated base %d", satBase)
+	}
+	decayed := DecayBaseRate(satBase, h, h)
+	if feeAfter := RedeemFeeBpsFromE18(decayed, 50, 500); feeAfter != 275 {
+		t.Fatalf("expected immediate decay from 500 to 275 bps after 1 half-life, got %d", feeAfter)
 	}
 }

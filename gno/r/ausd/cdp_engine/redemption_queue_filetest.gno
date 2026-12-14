@@ -106,7 +106,11 @@ func main(cur realm) {
 	setCtx(redeemer, 110, 1700000205, nil)
 	ausd.Approve(cross(cur), engAddr, 750_000_000)
 
-	// Tight maxFeeBps rejects cleanly (450/1000 = 45% redeemed -> baseRate bump ~2250 bps -> fee capped at 500 bps)
+	// Tight maxFeeBps rejects cleanly (450/1000 = 45% redeemed -> baseRate clamped at MaxRedeemFeeBps-MinRedeemFeeBps = 450 bps -> fee 500 bps)
+	// H-03: $0.01 dust redemption MUST panic ErrInvalidAmount (below MinRedeemAusd).
+	assertPanics("dust redeem rejected (H-03)", func() {
+		cdp_engine.Redeem(cross(cur), "ugnot", 10_000, 500, 10, gnot200T100)
+	})
 	assertPanics("maxFeeBps exceeded", func() {
 		cdp_engine.Redeem(cross(cur), "ugnot", 450_000_000, 100, 10, gnot200T100)
 	})
@@ -127,16 +131,16 @@ func main(cur realm) {
 		panic("higher-rate vaults (600 bps, 1000 bps) must remain untouched")
 	}
 	baseAfter1 := cdp_engine.GetBranchState("ugnot").RedeemBaseRateBps
-	if baseAfter1 < 2_000 {
-		panic("expected significant baseRate bump after 45% redemption")
+	if baseAfter1 != 450 {
+		panic("expected RedeemBaseRateBps clamped at MaxRedeemFeeBps-MinRedeemFeeBps (450 bps)")
 	}
 	assertInv("after ascending redemption")
 
-	// 3. Advance 12h (43200s = 1 half-life): small redeem observes baseRate decayed by ~50%!
+	// 3. Advance 12h (2 * 6h half-lives): small redeem observes baseRate decayed exponentially!
 	setCtx(redeemer, 200, 1700043405, nil)
 	cdp_engine.Redeem(cross(cur), "ugnot", 10_000_000, 500, 10, gnot200T12h)
 	baseAfter12h := cdp_engine.GetBranchState("ugnot").RedeemBaseRateBps
-	if baseAfter12h >= baseAfter1 || baseAfter12h < baseAfter1/3 {
+	if baseAfter12h >= baseAfter1 || baseAfter12h < baseAfter1/4 {
 		panic("expected exponential half-life decay on RedeemBaseRateBps")
 	}
 	// 3b. Regression (#62 CRITICAL — MIN_NET_DEBT rule): vids[4] now has ~140 aUSD debt (MinDebtAusd = 100 aUSD).
@@ -150,14 +154,19 @@ func main(cur realm) {
 	}
 	assertInv("after 12h decay + MIN_NET_DEBT redemption")
 
-	// 4. 7-day Rate-Change Anti-Spam Cooldown Fee on vids[0] (600 bps -> 750 bps inside 7d charges upfront fee!)
+	// 4. 7-day Rate-Change Anti-Spam Cooldown Fee on vids[0] (600 bps -> 750 bps, then down-jump 750 -> 50 still charges max(old,new)=750 bps!)
 	debtBefore := cdp_engine.GetVault(vids[0]).PrincipalDebt
 	setCtx(users[0], 201, 1700043405, nil)
 	cdp_engine.AdjustVault(cross(cur), vids[0], 0, 0, 0, 0, 750, true, "")
 	debtAfterSpam := cdp_engine.GetVault(vids[0]).PrincipalDebt
-	// Fee for 750 bps over 7d on ~100 aUSD (post-3b spillover) is ~0.1438 aUSD (143,836 units)
 	if debtAfterSpam-debtBefore < 140_000 {
 		panic("expected 7-day upfront rate-change cooldown fee")
+	}
+	// ECON-05: Down-jump 750 -> 50 inside 7d charges on max(750, 50) = 750 bps (~0.144+ aUSD), NOT 50 bps (~0.0096 aUSD).
+	cdp_engine.AdjustVault(cross(cur), vids[0], 0, 0, 0, 0, 50, true, "")
+	debtAfterDownJump := cdp_engine.GetVault(vids[0]).PrincipalDebt
+	if debtAfterDownJump-debtAfterSpam < 140_000 {
+		panic("expected ECON-05 down-jump cooldown fee charged on max(old, new) == 750 bps")
 	}
 	assertInv("after cooldown spam fee")
 

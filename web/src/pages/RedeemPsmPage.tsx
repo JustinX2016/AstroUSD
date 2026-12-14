@@ -36,6 +36,7 @@ function useGates(requested: bigint) {
   const { view } = useApp();
   const asset = view.psm.asset;
   const por = evaluatePoRHealth(view.por.find((r) => r.reserveId === asset.porReserveId), view.now, asset.porReserveId);
+  const psmSupplyRef = view.psm.effectiveSupply > 0n ? view.psm.effectiveSupply : view.supply;
   return evaluatePsmGates({
     paused: view.psm.paused,
     pausedIn: view.psm.pausedIn,
@@ -46,7 +47,7 @@ function useGates(requested: bigint) {
     minFeedUsd8: asset.minFeedUsd8,
     mintedAusd: view.psm.minted,
     requestedAusd: requested,
-    totalSupplyAusd: view.supply,
+    totalSupplyAusd: psmSupplyRef,
     hardCapAusd: asset.hardCapAusd,
     maxSupplyBps: asset.maxSupplyBps,
   });
@@ -291,9 +292,10 @@ function PsmPanel() {
   const effInFee = inQ.effectiveFeeBps ?? BigInt(asset.feeInBps);
   const outQ = quotePsmSwapOut(amt, asset.tokenDecimals, asset.feeOutBps);
   const gates = useGates(dir === "in" ? inQ.grossOut : 0n);
-  const dynCap = (view.supply * BigInt(asset.maxSupplyBps)) / 10_000n;
+  const psmSupplyRef = view.psm.effectiveSupply > 0n ? view.psm.effectiveSupply : view.supply;
+  const dynCap = (psmSupplyRef * BigInt(asset.maxSupplyBps)) / 10_000n;
   const cap = dynCap < asset.hardCapAusd ? dynCap : asset.hardCapAusd;
-  const room = psmMintRoomAusd(view.psm.minted, view.supply, asset.hardCapAusd, asset.maxSupplyBps);
+  const room = psmMintRoomAusd(view.psm.minted, psmSupplyRef, asset.hardCapAusd, asset.maxSupplyBps);
   const usedPct = cap === 0n ? 0 : Math.min(100, Number((view.psm.minted * 10000n) / cap) / 100);
   const share = view.supply === 0n ? 0n : (view.psm.minted * 10000n) / view.supply;
   const bal = dir === "in" ? view.wallet.ibcusdc : view.wallet.ausd;

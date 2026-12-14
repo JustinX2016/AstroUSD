@@ -38,9 +38,11 @@ const (
 
 // AssetRecord holds configuration and accounting state for a single PSM collateral asset.
 type AssetRecord struct {
-	Config         types.PSMConfig
-	MintedAusd     uint64 // gross aUSD minted against this asset, less net aUSD burned on SwapOut (6 dec)
-	CustodyBalance uint64 // collateral tokens held in custody for SwapOut (TokenDecimals)
+	Config               types.PSMConfig
+	MintedAusd           uint64 // gross aUSD minted against this asset, less net aUSD burned on SwapOut (6 dec)
+	CustodyBalance       uint64 // collateral tokens held in custody for SwapOut (TokenDecimals)
+	HourlyMintedUsed     uint64 // leaky-bucket 1h mint velocity accumulator (6 dec)
+	LastMintVelocityTime int64  // last velocity bucket update unix seconds
 }
 
 var (
@@ -55,8 +57,6 @@ var (
 	totalMintedAusd uint64
 	accruedFeesAusd uint64
 
-	cappedSupplyRef    uint64
-	lastSupplySync     int64
 	supplyRefWindowSec int64 = types.DefaultPSMSupplyRefWindowSec
 )
 
@@ -95,6 +95,7 @@ func mustInt64(v uint64) int64 {
 }
 
 func effectiveSupplyAt(now int64) uint64 {
+	_ = now
 	raw := ausd.TotalSupply()
 	if raw <= 0 {
 		return 0
@@ -103,30 +104,48 @@ func effectiveSupplyAt(now int64) uint64 {
 	if supplyRefWindowSec <= 0 {
 		return live
 	}
-	// Downward supply drops apply immediately so PSM share can never lag above live supply.
-	if live <= cappedSupplyRef {
-		return live
-	}
-	// Same-block or zero elapsed time keeps the prior reference so flash-minting cannot inflate the cap.
-	if lastSupplySync == 0 || now <= lastSupplySync {
-		return cappedSupplyRef
-	}
-	dt := now - lastSupplySync
-	if dt >= supplyRefWindowSec {
-		return live
-	}
-	step, ok := fp.MulDiv64Floor(live-cappedSupplyRef, uint64(dt), uint64(supplyRefWindowSec))
-	if !ok {
-		panic(types.ErrOverflow)
-	}
-	return cappedSupplyRef + step
+	// Backed by ausd's on-chain supply-time integral TWAP (H-01):
+	// same-block flash mints contribute zero weight even after an arbitrarily long idle window.
+	return fp.MinU64(live, ausd.TotalSupplyTWAP(supplyRefWindowSec))
 }
 
-func syncSupplyRef(now int64) uint64 {
-	eff := effectiveSupplyAt(now)
-	cappedSupplyRef = eff
-	lastSupplySync = now
-	return eff
+func syncSupplyRef(cur realm, now int64) uint64 {
+	ausd.PokeSupplyTWAP(cross(cur))
+	return effectiveSupplyAt(now)
+}
+
+// checkMintVelocity evaluates a linear 1-hour leaky bucket without mutating rec until transfers succeed.
+func checkMintVelocity(used uint64, lastTime int64, maxHourly, amount uint64, now int64) (uint64, int64, bool) {
+	if maxHourly == 0 || amount == 0 {
+		return used, lastTime, true
+	}
+	if lastTime == 0 {
+		if amount > maxHourly {
+			return 0, 0, false
+		}
+		return amount, now, true
+	}
+	curUsed := used
+	if now > lastTime {
+		dt := now - lastTime
+		if dt >= types.MintVelocityWindowSec {
+			curUsed = 0
+		} else {
+			decayed, ok := fp.MulDiv64Floor(maxHourly, uint64(dt), uint64(types.MintVelocityWindowSec))
+			if !ok {
+				curUsed = 0
+			} else {
+				curUsed = fp.SatSubU64(curUsed, decayed)
+			}
+		}
+	} else {
+		now = lastTime
+	}
+	nextUsed, ok := fp.AddU64(curUsed, amount)
+	if !ok || nextUsed > maxHourly {
+		return 0, 0, false
+	}
+	return nextUsed, now, true
 }
 
 func effectiveFeeInBpsFor(baseFeeBps, priceUsd8 uint64) uint64 {
@@ -171,6 +190,24 @@ func configureAsset(cfg types.PSMConfig) {
 		panic(types.ErrInvalidConfig)
 	}
 
+	// M-02: Bound aggregate MaxSupplyBps across all configured PSM assets to <= MaxPSMSupplyBps (50%).
+	totalMaxSupplyBps := cfg.MaxSupplyBps
+	assets.Iterate("", "", func(id string, val any) bool {
+		if id == cfg.AssetID {
+			return false
+		}
+		var ok bool
+		totalMaxSupplyBps, ok = fp.AddU64(totalMaxSupplyBps, val.(*AssetRecord).Config.MaxSupplyBps)
+		if !ok {
+			totalMaxSupplyBps = fp.BpsScale
+			return true
+		}
+		return false
+	})
+	if totalMaxSupplyBps > types.MaxPSMSupplyBps {
+		panic(types.ErrInvalidConfig)
+	}
+
 	if existing := assets.Get(cfg.AssetID); existing != nil {
 		rec := existing.(*AssetRecord)
 		if (rec.CustodyBalance > 0 || rec.MintedAusd > 0) &&
@@ -180,12 +217,6 @@ func configureAsset(cfg types.PSMConfig) {
 		rec.Config = cfg
 	} else {
 		assets.Set(cfg.AssetID, &AssetRecord{Config: cfg})
-	}
-	if lastSupplySync == 0 {
-		lastSupplySync = time.Now().Unix()
-		if s := ausd.TotalSupply(); s > 0 {
-			cappedSupplyRef = uint64(s)
-		}
 	}
 
 	chain.Emit(
@@ -363,10 +394,17 @@ func SetSupplyRefWindow(cur realm, windowSec int64) {
 	chain.Emit("PSMSupplyRefWindowSet", "window_sec", strconv.FormatInt(windowSec, 10))
 }
 
-// SyncSupplyReference permissionlessly steps the damped supply reference toward live TotalSupply.
+// SetAssetMintVelocityCap configures the 1-hour leaky-bucket mint velocity cap for assetID (0 disables).
+func SetAssetMintVelocityCap(cur realm, assetID string, maxHourlyAusd uint64) {
+	assertAdmin(cur)
+	rec := mustGetAsset(assetID)
+	rec.Config.MaxHourlyMintAusd = maxHourlyAusd
+	chain.Emit("PSMAssetVelocityCapSet", "asset_id", assetID, "max_hourly_ausd", strconv.FormatUint(maxHourlyAusd, 10))
+}
+
+// SyncSupplyReference permissionlessly updates the supply TWAP accumulator.
 func SyncSupplyReference(cur realm) uint64 {
-	_ = cur
-	eff := syncSupplyRef(time.Now().Unix())
+	eff := syncSupplyRef(cur, time.Now().Unix())
 	chain.Emit("PSMSupplyReferenceSynced", "effective_supply_ausd", strconv.FormatUint(eff, 10))
 	return eff
 }
@@ -422,8 +460,8 @@ func SwapInToAUSD(cur realm, assetID string, amountIn, minAusdOut uint64, packed
 		panic(types.ErrInvalidAddress)
 	}
 
-	// Gate 2: PoR bridge solvency circuit breaker.
-	por_guard.AssertBridgeHealthy(cfg.PoRReserveID)
+	// Gate 2: PoR bridge solvency + same-block GRC-20 TotalSupply <= attested reserves check (ECON-04).
+	por_guard.AssertBridgeHealthyWithSupply(cfg.PoRReserveID, cfg.TokenRegKey)
 
 	// Gate 3: stablecoin depeg guard (>= MinFeedUsd8) & Oracle Safe Mode.
 	priceUsd8 := por_guard.CheckPSMCollateralPrice(cross(cur), cfg.OracleFeedID, packedFeedObs, cfg.MinFeedUsd8)
@@ -453,7 +491,7 @@ func SwapInToAUSD(cur realm, assetID string, amountIn, minAusdOut uint64, packed
 		panic(types.ErrSlippage)
 	}
 
-	// Gate 4: dynamic supply cap & hard cap.
+	// Gate 4: dynamic supply cap, HardCapAusd, global multi-asset cap (M-02), and 1h velocity cap (ECON-04).
 	newMinted, ok := fp.AddU64(rec.MintedAusd, grossAusd)
 	if !ok {
 		panic(types.ErrOverflow)
@@ -465,6 +503,16 @@ func SwapInToAUSD(cur realm, assetID string, amountIn, minAusdOut uint64, packed
 	newTotalMinted, ok := fp.AddU64(totalMintedAusd, grossAusd)
 	if !ok {
 		panic(types.ErrOverflow)
+	}
+	now := time.Now().Unix()
+	globalEffSupply := effectiveSupplyAt(now)
+	globalCap, okGC := fp.MulDiv64Floor(globalEffSupply, types.MaxPSMSupplyBps, fp.BpsScale)
+	if !okGC || newTotalMinted > globalCap {
+		panic(types.ErrPSMCapExceeded)
+	}
+	nextVelUsed, nextVelTime, okVel := checkMintVelocity(rec.HourlyMintedUsed, rec.LastMintVelocityTime, cfg.MaxHourlyMintAusd, grossAusd, now)
+	if !okVel {
+		panic(types.ErrMintVelocityExceeded)
 	}
 	newCustody, ok := fp.AddU64(rec.CustodyBalance, amountIn)
 	if !ok || newCustody > maxInt64 {
@@ -496,10 +544,12 @@ func SwapInToAUSD(cur realm, assetID string, amountIn, minAusdOut uint64, packed
 		panic(types.ErrFundsNotReceived)
 	}
 
-	// Update accounting, sync damped supply reference, and mint netAusd to caller + feeAusd to selfAddr.
-	syncSupplyRef(time.Now().Unix())
+	// Update accounting, sync supply TWAP reference, commit velocity bucket, and mint netAusd + feeAusd.
+	syncSupplyRef(cur, now)
 	rec.MintedAusd = newMinted
 	rec.CustodyBalance = newCustody
+	rec.HourlyMintedUsed = nextVelUsed
+	rec.LastMintVelocityTime = nextVelTime
 	totalMintedAusd = newTotalMinted
 	accruedFeesAusd = newAccruedFees
 
@@ -599,7 +649,7 @@ func SwapOutFromAUSD(cur realm, assetID string, ausdIn, minAssetOut uint64) uint
 	accruedFeesAusd = newAccruedFees
 
 	ausd.Burn(cross(cur), int64(netAusd))
-	syncSupplyRef(time.Now().Unix())
+	syncSupplyRef(cur, time.Now().Unix())
 	grc20reg.Transfer(0, cur, cfg.TokenRegKey, caller, int64(assetOut))
 
 	chain.Emit(

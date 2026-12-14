@@ -564,7 +564,7 @@ function AdjustPanel({ v: vaultItem, b, onDone }: { v: UserVault; b: BranchView;
   const c = safeParse(collStr, dec);
   const d = safeParse(debtStr, 6);
   const newColl = collMode === "add" ? vaultItem.collateral + c : vaultItem.collateral - (c > vaultItem.collateral ? vaultItem.collateral : c);
-  const fee = rate !== vaultItem.rateBps ? rateChangeFeeAusd(vaultItem.debt, rate, view.now - vaultItem.lastRateChange) : 0n;
+  const fee = rate !== vaultItem.rateBps ? rateChangeFeeAusd(vaultItem.debt, rate, view.now - vaultItem.lastRateChange, undefined, vaultItem.rateBps) : 0n;
   const newDebt = vaultItem.debt + fee + (debtMode === "mint" ? d : -(d > vaultItem.debt ? vaultItem.debt : d));
   const newIcr = b.priceUsd8 > 0n ? vaultIcrBps(newColl, b.priceUsd8, dec, newDebt) : 0n;
   const isUgnot = b.preset.kind === "NATIVE_UGNOT";

@@ -178,6 +178,7 @@ export function decodeSPPool(o: JsonObj): SPPoolView {
     totalCollateralHeld: toBig(o.total_collateral_held),
     totalYieldReserve: toBig(o.total_yield_reserve),
     minDepositAusd: toBig(o.min_deposit_ausd),
+    ...(o.withdraw_cooldown_sec !== undefined ? { withdrawCooldownSec: toNum(o.withdraw_cooldown_sec) } : {}),
     interestAprBps: toNum(o.interest_apr_bps),
     liquidationAprBps: toNum(o.liquidation_apr_bps),
   };
@@ -194,6 +195,7 @@ export function decodeSPPosition(o: JsonObj): SPPositionView {
     epoch: toBig(o.epoch),
     scale: toBig(o.scale),
     updatedAt: toNum(o.updated_at),
+    ...(o.last_deposit_time !== undefined ? { lastDepositTime: toNum(o.last_deposit_time) } : {}),
   };
 }
 
@@ -217,7 +219,13 @@ export function decodePSMAsset(o: JsonObj): PSMAssetView {
 
 export function decodePSMState(o: JsonObj): PSMState {
   const assets = Array.isArray(o.assets) ? (o.assets as JsonObj[]) : [];
-  return { paused: toBool(o.paused), totalMintedAusd: toBig(o.total_minted_ausd), assets: assets.map(decodePSMAsset) };
+  return {
+    paused: toBool(o.paused),
+    totalMintedAusd: toBig(o.total_minted_ausd),
+    ...(o.effective_supply_ausd !== undefined ? { effectiveSupplyAusd: toBig(o.effective_supply_ausd) } : {}),
+    ...(o.supply_ref_window_sec !== undefined ? { supplyRefWindowSec: toNum(o.supply_ref_window_sec) } : {}),
+    assets: assets.map(decodePSMAsset),
+  };
 }
 
 // ---------------- client ----------------
@@ -766,8 +774,8 @@ export async function executeManifest(
   if (opts.expectedChainId || opts.expectedCaller) {
     const acc = await adena.GetAccount();
     if (!acc.data?.address) throw new Error(acc.message || "unable to read active Adena account");
-    if (opts.expectedChainId && acc.data.chainId && acc.data.chainId !== opts.expectedChainId) {
-      throw new Error(`Adena is on "${acc.data.chainId}" but the dApp targets "${opts.expectedChainId}"`);
+    if (opts.expectedChainId && (!acc.data.chainId || acc.data.chainId !== opts.expectedChainId)) {
+      throw new Error(`Adena is on "${acc.data.chainId || "unknown"}" but the dApp targets "${opts.expectedChainId}"`);
     }
     if (opts.expectedCaller && acc.data.address !== opts.expectedCaller) {
       throw new Error(`active Adena account changed to ${acc.data.address}; reconnect before signing`);

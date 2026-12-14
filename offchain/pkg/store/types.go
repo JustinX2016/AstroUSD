@@ -94,10 +94,12 @@ type PSMAssetView struct {
 
 // PSMState mirrors psm.ExportPSMJSON().
 type PSMState struct {
-	Paused          bool           `json:"paused"`
-	TotalMintedAusd uint64         `json:"total_minted_ausd"`
-	AccruedFeesAusd uint64         `json:"accrued_fees_ausd,omitempty"`
-	Assets          []PSMAssetView `json:"assets"`
+	Paused             bool           `json:"paused"`
+	TotalMintedAusd    uint64         `json:"total_minted_ausd"`
+	EffectiveSupplyAusd uint64        `json:"effective_supply_ausd,omitempty"`
+	SupplyRefWindowSec int64          `json:"supply_ref_window_sec,omitempty"`
+	AccruedFeesAusd    uint64         `json:"accrued_fees_ausd,omitempty"`
+	Assets             []PSMAssetView `json:"assets"`
 }
 
 // PoRHealthView summarizes one reserve from por_v2.ExportPoRJSON() evaluated

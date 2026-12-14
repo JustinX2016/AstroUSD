@@ -11,7 +11,9 @@ import (
 	"chain"
 	"strconv"
 	"strings"
+	"time"
 
+	"gno.land/p/astrooracle/types_v2"
 	"gno.land/p/ausd/fp"
 	"gno.land/p/ausd/types"
 	"gno.land/p/nt/avl/v0"
@@ -27,7 +29,15 @@ const (
 	DefaultGlobalDebtCap uint64 = 1_000_000 * 1_000_000
 	// maxInt64 bounds every amount accepted by the underlying int64 ledger.
 	maxInt64 uint64 = 1<<63 - 1
+	// supplyRingCap holds up to 8 days of hourly cumulative supply checkpoints (> MaxPSMSupplyRefWindowSec).
+	supplyRingCap        = 192
+	supplyObsMinGapSec int64 = 3_600
 )
+
+type supplyObs struct {
+	ts  int64
+	cum types_v2.U128
+}
 
 var (
 	Token       *grc20.Token
@@ -41,6 +51,12 @@ var (
 	minters       avl.Tree // address.String() -> true
 	globalDebtCap uint64
 	mintPaused    bool
+
+	cumSupplyTime types_v2.U128
+	lastAccTime   int64
+	supplyRing    [supplyRingCap]supplyObs
+	supplyRingLen int
+	supplyRingIdx int
 )
 
 func init(cur realm) {
@@ -82,6 +98,34 @@ func toAmount(amount int64) int64 {
 		panic(types.ErrInvalidAmount)
 	}
 	return amount
+}
+
+// recordSupplyObs integrates oldSupply over (now - lastAccTime) BEFORE any supply mutation,
+// ensuring same-block flash mints contribute zero weight to TotalSupplyTWAP (H-01).
+func recordSupplyObs(now int64, oldSupply uint64) {
+	if lastAccTime == 0 {
+		lastAccTime = now
+		supplyRing[0] = supplyObs{ts: now, cum: fp.U128Zero()}
+		supplyRingLen = 1
+		supplyRingIdx = 1
+		return
+	}
+	if now <= lastAccTime {
+		return
+	}
+	delta := types_v2.Mul64(oldSupply, uint64(now-lastAccTime))
+	if sum, ok := fp.AddU128(cumSupplyTime, delta); ok {
+		cumSupplyTime = sum
+	}
+	lastAccTime = now
+	latestIdx := (supplyRingIdx - 1 + supplyRingCap) % supplyRingCap
+	if supplyRingLen == 0 || now-supplyRing[latestIdx].ts >= supplyObsMinGapSec {
+		supplyRing[supplyRingIdx] = supplyObs{ts: now, cum: cumSupplyTime}
+		supplyRingIdx = (supplyRingIdx + 1) % supplyRingCap
+		if supplyRingLen < supplyRingCap {
+			supplyRingLen++
+		}
+	}
 }
 
 // ---------------------------------------------------------------- GRC-20 surface
@@ -126,14 +170,35 @@ func Mint(cur realm, to address, amount int64) {
 	if !ok || newSupply > globalDebtCap || newSupply > maxInt64 {
 		panic(types.ErrGlobalCapExceeded)
 	}
+	recordSupplyObs(time.Now().Unix(), supply)
 	checkErr(ledger.Mint(to, amount))
 	chain.Emit("AusdMinted", "minter", caller.String(), "to", to.String(), "amount", strconv.FormatInt(amount, 10))
+}
+
+// MintAccruedInterest creates amount aUSD for `to` to settle already-accrued borrow interest
+// on existing vault debt (H-02). Exempt from mintPaused and globalDebtCap so repayments and
+// closes remain live without forgiving borrower interest.
+func MintAccruedInterest(cur realm, to address, amount int64) {
+	caller := assertMinter(cur)
+	toAmount(amount)
+	if !to.IsValid() {
+		panic(types.ErrInvalidAddress)
+	}
+	supply := uint64(Token.TotalSupply())
+	newSupply, ok := fp.AddU64(supply, uint64(amount))
+	if !ok || newSupply > maxInt64 {
+		panic(types.ErrOverflow)
+	}
+	recordSupplyObs(time.Now().Unix(), supply)
+	checkErr(ledger.Mint(to, amount))
+	chain.Emit("AusdInterestMinted", "minter", caller.String(), "to", to.String(), "amount", strconv.FormatInt(amount, 10))
 }
 
 // Burn destroys amount aUSD from the caller's own balance (any holder).
 func Burn(cur realm, amount int64) {
 	toAmount(amount)
 	caller := cur.Previous().Address()
+	recordSupplyObs(time.Now().Unix(), uint64(Token.TotalSupply()))
 	checkErr(ledger.Burn(caller, amount))
 	chain.Emit("AusdBurned", "from", caller.String(), "amount", strconv.FormatInt(amount, 10))
 }
@@ -142,6 +207,7 @@ func Burn(cur realm, amount int64) {
 func BurnFrom(cur realm, from address, amount int64) {
 	caller := assertMinter(cur)
 	toAmount(amount)
+	recordSupplyObs(time.Now().Unix(), uint64(Token.TotalSupply()))
 	checkErr(ledger.SpendAllowance(from, caller, amount))
 	checkErr(ledger.Burn(from, amount))
 	chain.Emit("AusdBurned", "from", from.String(), "by", caller.String(), "amount", strconv.FormatInt(amount, 10))
@@ -241,6 +307,78 @@ func IsMinter(a address) bool { return minters.Has(a.String()) }
 // MintHeadroom returns how much more aUSD can be minted under the global cap.
 func MintHeadroom() uint64 {
 	return fp.SatSubU64(globalDebtCap, uint64(Token.TotalSupply()))
+}
+
+// PokeSupplyTWAP updates the cumulative supply-time integral and returns the 24h TWAP supply.
+func PokeSupplyTWAP(cur realm) uint64 {
+	_ = cur
+	raw := Token.TotalSupply()
+	if raw < 0 {
+		raw = 0
+	}
+	recordSupplyObs(time.Now().Unix(), uint64(raw))
+	return TotalSupplyTWAP(types.DefaultPSMSupplyRefWindowSec)
+}
+
+// TotalSupplyTWAP returns min(liveSupply, TWAP(windowSec)) using the on-chain supply-time
+// integral ring buffer, guaranteeing zero same-block flash-mint inflation even after idle windows.
+func TotalSupplyTWAP(windowSec int64) uint64 {
+	raw := Token.TotalSupply()
+	if raw <= 0 {
+		return 0
+	}
+	live := uint64(raw)
+	if windowSec <= 0 {
+		return live
+	}
+	if supplyRingLen == 0 {
+		return 0
+	}
+	now := time.Now().Unix()
+	curCum := cumSupplyTime
+	if now > lastAccTime {
+		if sum, ok := fp.AddU128(curCum, types_v2.Mul64(live, uint64(now-lastAccTime))); ok {
+			curCum = sum
+		}
+	}
+	target := now - windowSec
+	var hasBest bool
+	var best supplyObs
+	var hasEarliest bool
+	var earliest supplyObs
+	for i := 0; i < supplyRingLen; i++ {
+		idx := (supplyRingIdx - 1 - i + supplyRingCap) % supplyRingCap
+		obs := supplyRing[idx]
+		if !hasEarliest || obs.ts < earliest.ts {
+			hasEarliest = true
+			earliest = obs
+		}
+		if obs.ts <= target && (!hasBest || obs.ts > best.ts) {
+			hasBest = true
+			best = obs
+		}
+	}
+	var base supplyObs
+	var denom uint64
+	if hasBest {
+		base = best
+		denom = uint64(now - base.ts)
+	} else {
+		base = earliest
+		denom = uint64(windowSec)
+	}
+	if denom == 0 {
+		return 0
+	}
+	diff, ok := fp.SubU128(curCum, base.cum)
+	if !ok {
+		return 0
+	}
+	twap, ok := fp.MulDivU128x64ToU64Floor(diff, 1, denom)
+	if !ok {
+		return live
+	}
+	return fp.MinU64(live, twap)
 }
 
 // ExportTokenJSON serializes supply, debt cap, and pause status for RPC/SDK clients.

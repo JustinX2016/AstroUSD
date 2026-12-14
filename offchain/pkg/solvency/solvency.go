@@ -249,6 +249,7 @@ func (s *Service) Check(ctx context.Context) (store.SolvencySnapshot, error) {
 	}
 
 	lines := make([]string, 0, len(feedOrder))
+	fetchedPrices := make(map[string]uint64, len(feedOrder))
 	if s.oracle != nil {
 		for _, feedID := range feedOrder {
 			b, err := s.oracle.FetchPrice(ctx, feedID)
@@ -257,6 +258,7 @@ func (s *Service) Check(ctx context.Context) (store.SolvencySnapshot, error) {
 				continue
 			}
 			lines = append(lines, feedID+"|"+b.PackedObservations)
+			fetchedPrices[feedID] = b.MedianPrice
 		}
 	}
 
@@ -267,6 +269,38 @@ func (s *Service) Check(ctx context.Context) (store.SolvencySnapshot, error) {
 		s.errs.Add(1)
 		s.setLastError(err)
 		return store.SolvencySnapshot{}, fmt.Errorf("solvency: stateless export: %w", err)
+	}
+
+	// L-03: Query psm.ExportPSMJSON() so minted PSM aUSD & custody assets are included in NAV / ASTRO_POR_V1.
+	totalPSMMinted := rawSolv.TotalPSMMintedAusd
+	var psmCollUsd8 uint64
+	if strings.TrimSpace(s.cfg.PSMRealm) != "" {
+		var psmState store.PSMState
+		if err := s.rpc.QEvalJSON(ctx, s.cfg.PSMRealm+".ExportPSMJSON()", &psmState); err == nil {
+			totalPSMMinted = psmState.TotalMintedAusd
+			for _, asset := range psmState.Assets {
+				if asset.CustodyBalance == 0 {
+					continue
+				}
+				priceUsd8, okP := fetchedPrices[asset.OracleFeedID]
+				if !okP || priceUsd8 == 0 {
+					if s.oracle != nil && asset.OracleFeedID != "" {
+						if b, err := s.oracle.FetchPrice(ctx, asset.OracleFeedID); err == nil && b.MedianPrice > 0 {
+							priceUsd8 = b.MedianPrice
+							fetchedPrices[asset.OracleFeedID] = priceUsd8
+						}
+					}
+					if priceUsd8 == 0 {
+						priceUsd8 = mathfuzz.PriceScale // $1.00 fallback when oracle omitted
+					}
+				}
+				if val, okV := mathfuzz.CollValueUsd8(asset.CustodyBalance, priceUsd8, asset.TokenDecimals); okV {
+					if sum, okS := SumUint64Checked(psmCollUsd8, val); okS {
+						psmCollUsd8 = sum
+					}
+				}
+			}
+		}
 	}
 	if rawSolv.ChainID != "" {
 		chainID = rawSolv.ChainID
@@ -326,21 +360,30 @@ func (s *Service) Check(ctx context.Context) (store.SolvencySnapshot, error) {
 		return store.SolvencySnapshot{}, err
 	}
 
-	// 6) Compute canonical ASTRO_POR_V1 digest (totalCollateralUsd8 vs supply in Usd8).
+	// 6) Compute canonical ASTRO_POR_V1 digest (totalCollateralUsd8 incl. PSM custody vs supply in Usd8).
+	totalCollUsd8 := rawSolv.TotalCollateralUsd8
+	if sum, okS := SumUint64Checked(totalCollUsd8, psmCollUsd8); okS {
+		totalCollUsd8 = sum
+	}
 	globalCR := rawSolv.GlobalCRBps
-	if globalCR == 0 && rawSolv.TotalCDPDebtAusd > 0 && rawSolv.TotalCollateralUsd8 > 0 {
-		globalCR = mathfuzz.TCRBps(rawSolv.TotalCollateralUsd8, rawSolv.TotalCDPDebtAusd)
+	if totalPSMMinted > 0 || psmCollUsd8 > 0 {
+		totalBackedDebt, okD := SumUint64Checked(rawSolv.TotalCDPDebtAusd, totalPSMMinted)
+		if okD && totalBackedDebt > 0 {
+			globalCR = mathfuzz.TCRBps(totalCollUsd8, totalBackedDebt)
+		}
+	} else if globalCR == 0 && rawSolv.TotalCDPDebtAusd > 0 && totalCollUsd8 > 0 {
+		globalCR = mathfuzz.TCRBps(totalCollUsd8, rawSolv.TotalCDPDebtAusd)
 	}
 	supplyUsd8, ok := mathfuzz.Ausd6ToUsd8(rawSolv.AusdTotalSupply)
 	if !ok {
 		supplyUsd8 = mathfuzz.MaxUint64
 	}
 	var navUsd8 uint64
-	if rawSolv.TotalCollateralUsd8 > supplyUsd8 {
-		navUsd8 = rawSolv.TotalCollateralUsd8 - supplyUsd8
+	if totalCollUsd8 > supplyUsd8 {
+		navUsd8 = totalCollUsd8 - supplyUsd8
 	}
 	var digestHex string
-	if payload, err := EncodePoRPayload(chainID, s.cfg.PoRRealm, s.cfg.ReserveID, rawSolv.TotalCollateralUsd8, supplyUsd8, navUsd8, ts); err == nil {
+	if payload, err := EncodePoRPayload(chainID, s.cfg.PoRRealm, s.cfg.ReserveID, totalCollUsd8, supplyUsd8, navUsd8, ts); err == nil {
 		sum := sha256.Sum256(payload)
 		digestHex = hex.EncodeToString(sum[:])
 	}
@@ -352,12 +395,12 @@ func (s *Service) Check(ctx context.Context) (store.SolvencySnapshot, error) {
 		Timestamp:             ts,
 		AusdTotalSupply:       rawSolv.AusdTotalSupply,
 		TotalCDPDebtAusd:      rawSolv.TotalCDPDebtAusd,
-		TotalPSMMintedAusd:    rawSolv.TotalPSMMintedAusd,
+		TotalPSMMintedAusd:    totalPSMMinted,
 		TotalSPDepositsAusd:   rawSolv.TotalSPDepositsAusd,
 		TotalSPUnclaimedYield: rawSolv.TotalSPUnclaimedYield,
 		ProtocolReserveAusd:   rawSolv.ProtocolReserveAusd,
 		BadDebtAusd:           rawSolv.BadDebtAusd,
-		TotalCollateralUsd8:   rawSolv.TotalCollateralUsd8,
+		TotalCollateralUsd8:   totalCollUsd8,
 		GlobalCRBps:           globalCR,
 		Branches:              branches,
 		PoRHealth:             porHealth,

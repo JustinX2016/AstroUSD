@@ -268,6 +268,36 @@ func MulDivU128x64ToU64Ceil(x types_v2.U128, mul, div uint64) (uint64, bool) {
 	return U128ToU64(q)
 }
 
+// MulDivU128x64AddRemToU64Floor computes floor((x * mul + carry) / div) and the
+// exact remainder using a 192-bit intermediate, returning ok=false on overflow or div==0.
+func MulDivU128x64AddRemToU64Floor(x types_v2.U128, mul, carry, div uint64) (uint64, uint64, bool) {
+	if div == 0 {
+		return 0, 0, false
+	}
+	var w2, w1, w0 uint64
+	if !x.IsZero() && mul != 0 {
+		w2, w1, w0 = mulU128x64(x, mul)
+	}
+	if carry > 0 {
+		var c1, c2, c3 uint64
+		w0, c1 = bits.Add64(w0, carry, 0)
+		w1, c2 = bits.Add64(w1, 0, c1)
+		w2, c3 = bits.Add64(w2, 0, c2)
+		if c3 != 0 {
+			return 0, 0, false
+		}
+	}
+	q, rem, ok := div192x64(w2, w1, w0, div)
+	if !ok {
+		return 0, 0, false
+	}
+	qv, ok := U128ToU64(q)
+	if !ok {
+		return 0, 0, false
+	}
+	return qv, rem, true
+}
+
 // MulDivI128x64TowardZero computes trunc(x * mul / div) with an exact 192-bit intermediate.
 func MulDivI128x64TowardZero(x types_v2.I128, mul, div uint64) (types_v2.I128, bool) {
 	if div == 0 {

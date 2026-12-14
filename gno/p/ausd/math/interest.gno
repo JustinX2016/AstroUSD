@@ -51,6 +51,15 @@ func AggregateInterest(weightedDebtRateSum types_v2.U128, dt int64) (uint64, boo
 	return fp.MulDivU128x64ToU64Ceil(weightedDebtRateSum, uint64(dt), interestDenom)
 }
 
+// AggregateInterestFloorWithRem computes floor((sum(debt_i * rate_i) * dt + carry) / (BpsScale * SecPerYear))
+// and the new remainder carry so continuous branch-level streaming never exceeds vault-level accrued totals.
+func AggregateInterestFloorWithRem(weightedDebtRateSum types_v2.U128, dt int64, carry uint64) (uint64, uint64, bool) {
+	if dt <= 0 || weightedDebtRateSum.IsZero() {
+		return 0, carry, true
+	}
+	return fp.MulDivU128x64AddRemToU64Floor(weightedDebtRateSum, uint64(dt), carry, interestDenom)
+}
+
 // AccrueBorrowIndex grows a 1e18-scaled index by simple interest over dt:
 // ceil(index * (BpsScale*SecPerYear + rateBps*dt) / (BpsScale*SecPerYear)).
 func AccrueBorrowIndex(index types_v2.U128, rateBps uint64, dt int64) (types_v2.U128, bool) {
@@ -77,13 +86,15 @@ func InRateCooldown(now, lastRateChangeTime, cooldownSec int64) bool {
 }
 
 // RateChangeFee returns the upfront anti-spam fee for changing a vault's rate inside the
-// cooldown window: ceil(totalDebt * newRateBps * cooldownSec / (BpsScale * SecPerYear)),
-// i.e. cooldownSec (7 days = 604800s) of interest at the new rate. 0 outside the window.
-func RateChangeFee(totalDebtAusd, newRateBps uint64, now, lastRateChangeTime, cooldownSec int64) (uint64, bool) {
+// cooldown window: ceil(totalDebt * max(oldRateBps, newRateBps) * cooldownSec / (BpsScale * SecPerYear)).
+// Charging on max(old, new) prevents jumping up on redemption risk and dropping back to 0.5% for pennies.
+// Returns 0 outside the cooldown window.
+func RateChangeFee(totalDebtAusd, oldRateBps, newRateBps uint64, now, lastRateChangeTime, cooldownSec int64) (uint64, bool) {
 	if !InRateCooldown(now, lastRateChangeTime, cooldownSec) {
 		return 0, true
 	}
-	return AccruedInterest(totalDebtAusd, newRateBps, cooldownSec)
+	effRate := fp.MaxU64(oldRateBps, newRateBps)
+	return AccruedInterest(totalDebtAusd, effRate, cooldownSec)
 }
 
 // SplitFee splits interest / rate-change revenue 75% SP / 15% Reserve / 10% Ecosystem.

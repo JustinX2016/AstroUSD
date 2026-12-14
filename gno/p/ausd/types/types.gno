@@ -40,8 +40,12 @@ const (
 	DefaultPSMSupplyRefWindowSec int64 = 86_400
 	// MaxPSMSupplyRefWindowSec caps the PSM supply reference ramp window at 7 days.
 	MaxPSMSupplyRefWindowSec int64 = 7 * 86_400
-	// DefaultRedeemHalfLifeSec is the 12h base-rate half-life.
-	DefaultRedeemHalfLifeSec int64 = 12 * 3_600
+	// DefaultRedeemHalfLifeSec is the 6h base-rate half-life (limits post-redemption fee overhang).
+	DefaultRedeemHalfLifeSec int64 = 6 * 3_600
+	// DefaultMinRedeemAusd enforces a 10 aUSD minimum redemption floor (unless clearing full branch debt).
+	DefaultMinRedeemAusd uint64 = 10_000_000
+	// MintVelocityWindowSec is the 1-hour rolling leaky-bucket window for hourly mint velocity caps.
+	MintVelocityWindowSec int64 = 3_600
 	// MaxPSMSupplyBps: PSM may never exceed 50% of aUSD supply.
 	MaxPSMSupplyBps uint64 = 5_000
 	// MaxPSMFeeBps caps PSM swap fees at 5%.
@@ -114,6 +118,7 @@ var (
 	ErrFundsNotReceived     = errors.New("ausd: expected funds were not received")
 	ErrNoDeposit            = errors.New("ausd: no stability pool deposit")
 	ErrWithdrawCooldown     = errors.New("ausd: stability pool withdrawal cooldown active")
+	ErrMintVelocityExceeded = errors.New("ausd: hourly mint velocity cap exceeded")
 )
 
 // ---------------------------------------------------------------- canonical structs (TECHNICAL_SPEC §2.2)
@@ -137,25 +142,30 @@ type BranchConfig struct {
 	MaxRateBps            uint64 // 5000 (50.00%/yr)
 	RateCooldownSec       int64  // 604800 (7 days)
 	DebtCapAusd           uint64 // branch debt ceiling
-	RedeemBaseHalfLifeSec int64  // 43200 (12h)
+	RedeemBaseHalfLifeSec int64  // 21600 (6h)
 	MinRedeemFeeBps       uint64 // 50 (0.50%)
 	MaxRedeemFeeBps       uint64 // 500 (5.00%)
+	MaxHourlyMintAusd     uint64 // 1h leaky-bucket mint velocity cap (0 = disabled)
 	MintPaused            bool
 	Shutdown              bool
 }
 
 type BranchState struct {
-	TotalCollateral     uint64 // CollateralDecimals units
-	TotalPrincipalDebt  uint64 // 1e6
-	BorrowIndex         string // U128 (1e18 = 1.0)
-	LastAccrualTime     int64
-	RedistCollPerDebt   string // U128 (L_Coll)
-	RedistDebtPerDebt   string // U128 (L_Debt)
-	RedeemBaseRateBps   uint64 // current base rate (bps)
-	LastRedeemTime      int64
-	ShutdownPriceUsd8      uint64 // frozen price once Shutdown = true
-	ShutdownCollPerAusd    string // U128 fixed collateral-per-aUSD ratio after shutdown
-	ShutdownRedeemableColl uint64 // collateral strictly reserved for shutdown par redemptions
+	TotalCollateral            uint64 // CollateralDecimals units
+	TotalPrincipalDebt         uint64 // 1e6
+	BorrowIndex                string // U128 (1e18 = 1.0)
+	LastAccrualTime            int64
+	RedistCollPerDebt          string // U128 (L_Coll)
+	RedistDebtPerDebt          string // U128 (L_Debt)
+	RedeemBaseRateBps          uint64 // current base rate (bps, synced ceil view of RedeemBaseRateE18)
+	RedeemBaseRateE18          uint64 // current base rate at 1e18 scale (immune to 1-micro dust bump)
+	LastRedeemTime             int64
+	ShutdownPriceUsd8          uint64 // frozen price once Shutdown = true
+	ShutdownCollPerAusd        string // U128 fixed collateral-per-aUSD ratio after shutdown
+	ShutdownRedeemableColl     uint64 // collateral strictly reserved for shutdown par redemptions
+	ShutdownAt                 int64  // timestamp when branch entered Shutdown
+	ShutdownInitialSurplusPool uint64 // branch collateral remaining above par redemption pool at Shutdown
+	ShutdownTotalVaultSurplus  uint64 // sum of positive vault surpluses at Shutdown (for pro-rata payout)
 }
 
 type Vault struct {
@@ -193,18 +203,19 @@ type SPDeposit struct {
 }
 
 type PSMConfig struct {
-	AssetID       string // e.g. "ibcUSDC"
-	TokenRegKey   string
-	TokenDecimals uint8
-	OracleFeedID  string // "USDC/USD"
-	PoRReserveID  string // "IBCUSDC_BRIDGE"
-	MinFeedUsd8   uint64 // 98_500_000 ($0.985) depeg guard
-	FeeInBps      uint64 // 10 (0.10%)
-	FeeOutBps     uint64 // 10 (0.10%)
-	HardCapAusd   uint64 // absolute cap (e.g. 250_000_000_000 = 250k aUSD)
-	MaxSupplyBps  uint64 // dynamic cap as % of aUSD supply (e.g. 2500 = 25%)
-	PausedIn      bool
-	PausedOut     bool
+	AssetID           string // e.g. "ibcUSDC"
+	TokenRegKey       string
+	TokenDecimals     uint8
+	OracleFeedID      string // "USDC/USD"
+	PoRReserveID      string // "IBCUSDC_BRIDGE"
+	MinFeedUsd8       uint64 // 98_500_000 ($0.985) depeg guard
+	FeeInBps          uint64 // 10 (0.10%)
+	FeeOutBps         uint64 // 10 (0.10%)
+	HardCapAusd       uint64 // absolute cap (e.g. 250_000_000_000 = 250k aUSD)
+	MaxSupplyBps      uint64 // dynamic cap as % of aUSD supply (e.g. 2500 = 25%)
+	MaxHourlyMintAusd uint64 // 1h leaky-bucket mint velocity cap (0 = disabled)
+	PausedIn          bool
+	PausedOut         bool
 }
 
 // SPPositionView is the read-only depositor position returned by stability_pool.
@@ -315,22 +326,24 @@ func DefaultWethBranchConfig(tokenRegistryKey string, decimals uint8) BranchConf
 		RedeemBaseHalfLifeSec: DefaultRedeemHalfLifeSec,
 		MinRedeemFeeBps:       50,
 		MaxRedeemFeeBps:       500,
+		MaxHourlyMintAusd:     50_000_000_000,
 	}
 }
 
 // DefaultIbcUsdcPSMConfig returns the capped ibcUSDC PSM launch parameters.
 func DefaultIbcUsdcPSMConfig(tokenRegKey string) PSMConfig {
 	return PSMConfig{
-		AssetID:       "ibcUSDC",
-		TokenRegKey:   tokenRegKey,
-		TokenDecimals: 6,
-		OracleFeedID:  "USDC/USD",
-		PoRReserveID:  "IBCUSDC_BRIDGE",
-		MinFeedUsd8:   98_500_000,
-		FeeInBps:      10,
-		FeeOutBps:     10,
-		HardCapAusd:   250_000_000_000,
-		MaxSupplyBps:  2_500,
+		AssetID:           "ibcUSDC",
+		TokenRegKey:       tokenRegKey,
+		TokenDecimals:     6,
+		OracleFeedID:      "USDC/USD",
+		PoRReserveID:      "IBCUSDC_BRIDGE",
+		MinFeedUsd8:       98_500_000,
+		FeeInBps:          10,
+		FeeOutBps:         10,
+		HardCapAusd:       250_000_000_000,
+		MaxSupplyBps:      2_500,
+		MaxHourlyMintAusd: 25_000_000_000,
 	}
 }
 

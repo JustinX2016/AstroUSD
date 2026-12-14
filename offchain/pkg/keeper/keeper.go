@@ -36,17 +36,19 @@ import (
 )
 
 const (
-	defaultPollInterval     = 3 * time.Second
-	defaultFailBackoff      = 15 * time.Second
-	defaultMaxBatchSize     = 25
-	maxAllowedBatchSize     = 50
-	defaultVaultPageSize    = 200
-	defaultMaxVaultPages    = 50
-	defaultRedemptionBufBps = 1500 // 15% of branch debt ahead in redemption queue
-	defaultRateStepBps      = 25   // +0.25% buffer above the 15% cutoff band
-	defaultMinRateDeltaBps  = 10   // 0.10% hysteresis to avoid unnecessary rate churn
-	defaultRateCooldownSec  = int64(604_800)
-	maxBackoffEntries       = 10_000
+	defaultPollInterval          = 3 * time.Second
+	defaultFailBackoff           = 15 * time.Second
+	defaultMaxBatchSize          = 5
+	maxAllowedBatchSize          = 50
+	defaultMaxRateUpdatesPerCycle = 10
+	oracleRefreshAgeSec          = int64(15)
+	defaultVaultPageSize         = 200
+	defaultMaxVaultPages         = 50
+	defaultRedemptionBufBps      = 1500 // 15% of branch debt ahead in redemption queue
+	defaultRateStepBps           = 25   // +0.25% buffer above the 15% cutoff band
+	defaultMinRateDeltaBps       = 10   // 0.10% hysteresis to avoid unnecessary rate churn
+	defaultRateCooldownSec       = int64(604_800)
+	maxBackoffEntries            = 10_000
 )
 
 // RPCClient is the read-only Gno RPC subset required by the keeper.
@@ -73,7 +75,9 @@ type Config struct {
 	KeeperAddress          string        // optional bech32 address for Auto-Rate Delegate loop
 	PollInterval           time.Duration // default 3s
 	FailBackoff            time.Duration // per-item failure backoff; default 15s
-	MaxBatchSize           int           // vaults per LiquidateBatch; default 25, max 50
+	MaxBatchSize           int           // vaults per LiquidateBatch; default 5, max 50
+	MinDelegatedDebtAusd   uint64        // minimum live debt for Auto-Rate Delegate rebalancing (M-04)
+	MaxRateUpdatesPerCycle int           // max UpdateDelegatedRate tx/cycle per branch; default 10 (M-04)
 	TargetRedemptionBufBps uint64        // debt % buffer ahead in queue; default 1500 (15%)
 	RateStepBps            uint64        // safety step above buffer cutoff; default 25 bps
 	MinRateDeltaBps        uint64        // hysteresis threshold; default 10 bps
@@ -116,6 +120,9 @@ func NewService(cfg Config, rpc RPCClient, ora OracleClient, tx TxBroadcaster) *
 	}
 	if cfg.MaxBatchSize > maxAllowedBatchSize {
 		cfg.MaxBatchSize = maxAllowedBatchSize
+	}
+	if cfg.MaxRateUpdatesPerCycle <= 0 {
+		cfg.MaxRateUpdatesPerCycle = defaultMaxRateUpdatesPerCycle
 	}
 	if cfg.TargetRedemptionBufBps == 0 {
 		cfg.TargetRedemptionBufBps = defaultRedemptionBufBps
@@ -419,6 +426,13 @@ func (s *Service) liquidateBranch(
 	})
 
 	for start := 0; start < len(cands); start += s.cfg.MaxBatchSize {
+		if start > 0 && s.oracle != nil && br.OracleFeedID != "" {
+			if s.cfg.Now().Unix()-bundle.MedianTimestamp > oracleRefreshAgeSec {
+				if refreshed, rErr := s.oracle.FetchPrice(ctx, br.OracleFeedID); rErr == nil && refreshed.PackedObservations != "" {
+					bundle = refreshed
+				}
+			}
+		}
 		end := start + s.cfg.MaxBatchSize
 		if end > len(cands) {
 			end = len(cands)
@@ -549,8 +563,15 @@ func (s *Service) rebalanceDelegatedRates(
 		cooldown = s.cfg.DefaultRateCooldownSec
 	}
 	updated := 0
-	for _, v := range vaults {
+	for i := range vaults {
+		if updated >= s.cfg.MaxRateUpdatesPerCycle {
+			break
+		}
+		v := vaults[i]
 		if !v.Delegate.Enabled || !strings.EqualFold(strings.TrimSpace(v.Delegate.Delegate), strings.TrimSpace(s.cfg.KeeperAddress)) {
+			continue
+		}
+		if s.cfg.MinDelegatedDebtAusd > 0 && liveDebts[v.ID] < s.cfg.MinDelegatedDebtAusd {
 			continue
 		}
 		// Respect 7-day upfront rate-change cooldown so we never impose extra fees.
@@ -594,6 +615,8 @@ func (s *Service) rebalanceDelegatedRates(
 			continue
 		}
 		s.clearFailure(key)
+		// ECON-10: Reflect submitted rate in-memory so later delegated vaults see the updated queue without herding.
+		vaults[i].AnnualRateBps = target
 		updated++
 		s.mu.Lock()
 		s.rateUpdates[br.BranchID]++

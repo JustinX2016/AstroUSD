@@ -1,0 +1,1897 @@
+[
+  {
+    "id": "intro",
+    "act": 1,
+    "actLabel": "01 / INTRO",
+    "title": "aUSD · Astro USD",
+    "leadSec": 1.25,
+    "tailSec": 0.85,
+    "tts": "Meet a U S D — the native Proof-of-Reserve decentralized stablecoin for Gno land. Overcollateralized, isolated by collateral type, and live on Onyx testnet.",
+    "voice": "en-US-AndrewMultilingualNeural",
+    "mp3File": "scene-intro.mp3",
+    "durationSec": 11.4,
+    "usedFallbackWords": false,
+    "words": [
+      {
+        "text": "Meet",
+        "startSec": 0.0833,
+        "endSec": 0.4643
+      },
+      {
+        "text": "a",
+        "startSec": 0.631,
+        "endSec": 0.8333
+      },
+      {
+        "text": "U",
+        "startSec": 0.8452,
+        "endSec": 1.1667
+      },
+      {
+        "text": "S",
+        "startSec": 1.2381,
+        "endSec": 1.5
+      },
+      {
+        "text": "D",
+        "startSec": 1.5,
+        "endSec": 1.8929
+      },
+      {
+        "text": "the",
+        "startSec": 2.3333,
+        "endSec": 2.4167
+      },
+      {
+        "text": "native",
+        "startSec": 2.4167,
+        "endSec": 2.7143
+      },
+      {
+        "text": "Proof-of-Reserve",
+        "startSec": 2.7262,
+        "endSec": 3.631
+      },
+      {
+        "text": "decentralized",
+        "startSec": 3.6429,
+        "endSec": 4.4762
+      },
+      {
+        "text": "stablecoin",
+        "startSec": 4.4762,
+        "endSec": 5.2262
+      },
+      {
+        "text": "for",
+        "startSec": 5.3333,
+        "endSec": 5.4881
+      },
+      {
+        "text": "Gno",
+        "startSec": 5.4881,
+        "endSec": 5.6785
+      },
+      {
+        "text": "land",
+        "startSec": 5.6905,
+        "endSec": 6.119
+      },
+      {
+        "text": "Overcollateralized",
+        "startSec": 6.4881,
+        "endSec": 7.6547
+      },
+      {
+        "text": "isolated",
+        "startSec": 7.869,
+        "endSec": 8.4286
+      },
+      {
+        "text": "by",
+        "startSec": 8.4405,
+        "endSec": 8.6071
+      },
+      {
+        "text": "collateral",
+        "startSec": 8.619,
+        "endSec": 9.131
+      },
+      {
+        "text": "type",
+        "startSec": 9.131,
+        "endSec": 9.4643
+      },
+      {
+        "text": "and",
+        "startSec": 9.7143,
+        "endSec": 9.8214
+      },
+      {
+        "text": "live",
+        "startSec": 9.8333,
+        "endSec": 10.0119
+      },
+      {
+        "text": "on",
+        "startSec": 10.0238,
+        "endSec": 10.1428
+      },
+      {
+        "text": "Onyx",
+        "startSec": 10.1429,
+        "endSec": 10.4405
+      },
+      {
+        "text": "testnet",
+        "startSec": 10.4405,
+        "endSec": 11.0357
+      }
+    ]
+  },
+  {
+    "id": "problem-scale",
+    "act": 1,
+    "actLabel": "01 / PROBLEM & SCALE",
+    "title": "Built for Gno.land DeFi",
+    "leadSec": 0.6,
+    "tailSec": 0.8,
+    "tts": "Gno land DeFi needs a resilient dollar without bridge contagion or stablecoin depeg spillover. a U S D delivers eleven pure Gno V M packages, over four point four five million fuzz runs with zero panics, one hundred point eight percent Proof of Reserve backing, and seventy-five percent real yield powering Astro Perp, GnoSwap, and Astro Lock.",
+    "voice": "en-US-AndrewMultilingualNeural",
+    "mp3File": "scene-problem-scale.mp3",
+    "durationSec": 23.112,
+    "usedFallbackWords": false,
+    "words": [
+      {
+        "text": "Gno",
+        "startSec": 0.0833,
+        "endSec": 0.2381
+      },
+      {
+        "text": "land",
+        "startSec": 0.2381,
+        "endSec": 0.4643
+      },
+      {
+        "text": "DeFi",
+        "startSec": 0.4643,
+        "endSec": 0.8452
+      },
+      {
+        "text": "needs",
+        "startSec": 0.8571,
+        "endSec": 1.1309
+      },
+      {
+        "text": "a",
+        "startSec": 1.131,
+        "endSec": 1.1667
+      },
+      {
+        "text": "resilient",
+        "startSec": 1.1786,
+        "endSec": 1.7381
+      },
+      {
+        "text": "dollar",
+        "startSec": 1.75,
+        "endSec": 2.1071
+      },
+      {
+        "text": "without",
+        "startSec": 2.2976,
+        "endSec": 2.7143
+      },
+      {
+        "text": "bridge",
+        "startSec": 2.7262,
+        "endSec": 3.0714
+      },
+      {
+        "text": "contagion",
+        "startSec": 3.0714,
+        "endSec": 3.75
+      },
+      {
+        "text": "or",
+        "startSec": 3.9167,
+        "endSec": 4.0119
+      },
+      {
+        "text": "stablecoin",
+        "startSec": 4.0119,
+        "endSec": 4.75
+      },
+      {
+        "text": "depeg",
+        "startSec": 4.869,
+        "endSec": 5.3214
+      },
+      {
+        "text": "spillover",
+        "startSec": 5.3333,
+        "endSec": 5.9524
+      },
+      {
+        "text": "a",
+        "startSec": 6.3214,
+        "endSec": 6.4167
+      },
+      {
+        "text": "U",
+        "startSec": 6.4167,
+        "endSec": 6.6429
+      },
+      {
+        "text": "S",
+        "startSec": 6.6547,
+        "endSec": 6.8928
+      },
+      {
+        "text": "D",
+        "startSec": 6.9047,
+        "endSec": 7.25
+      },
+      {
+        "text": "delivers",
+        "startSec": 7.3571,
+        "endSec": 7.8214
+      },
+      {
+        "text": "eleven",
+        "startSec": 7.8214,
+        "endSec": 8.5
+      },
+      {
+        "text": "pure",
+        "startSec": 8.5119,
+        "endSec": 8.9524
+      },
+      {
+        "text": "Gno",
+        "startSec": 9.1071,
+        "endSec": 9.619
+      },
+      {
+        "text": "V",
+        "startSec": 9.6905,
+        "endSec": 9.9881
+      },
+      {
+        "text": "M",
+        "startSec": 10.1071,
+        "endSec": 10.2976
+      },
+      {
+        "text": "packages",
+        "startSec": 10.3095,
+        "endSec": 11.0238
+      },
+      {
+        "text": "over",
+        "startSec": 11.3929,
+        "endSec": 11.5595
+      },
+      {
+        "text": "four",
+        "startSec": 11.5714,
+        "endSec": 11.7738
+      },
+      {
+        "text": "point",
+        "startSec": 11.7857,
+        "endSec": 12.0119
+      },
+      {
+        "text": "four",
+        "startSec": 12.0238,
+        "endSec": 12.2738
+      },
+      {
+        "text": "five",
+        "startSec": 12.2738,
+        "endSec": 12.5833
+      },
+      {
+        "text": "million",
+        "startSec": 12.5953,
+        "endSec": 12.9167
+      },
+      {
+        "text": "fuzz",
+        "startSec": 12.9167,
+        "endSec": 13.2738
+      },
+      {
+        "text": "runs",
+        "startSec": 13.2738,
+        "endSec": 13.5833
+      },
+      {
+        "text": "with",
+        "startSec": 13.5833,
+        "endSec": 13.7024
+      },
+      {
+        "text": "zero",
+        "startSec": 13.7024,
+        "endSec": 14.0953
+      },
+      {
+        "text": "panics",
+        "startSec": 14.1071,
+        "endSec": 14.7024
+      },
+      {
+        "text": "one",
+        "startSec": 14.9524,
+        "endSec": 15.0833
+      },
+      {
+        "text": "hundred",
+        "startSec": 15.0833,
+        "endSec": 15.2976
+      },
+      {
+        "text": "point",
+        "startSec": 15.2976,
+        "endSec": 15.5238
+      },
+      {
+        "text": "eight",
+        "startSec": 15.5357,
+        "endSec": 15.6667
+      },
+      {
+        "text": "percent",
+        "startSec": 15.6667,
+        "endSec": 16.0
+      },
+      {
+        "text": "Proof",
+        "startSec": 16.0,
+        "endSec": 16.381
+      },
+      {
+        "text": "of",
+        "startSec": 16.3929,
+        "endSec": 16.4762
+      },
+      {
+        "text": "Reserve",
+        "startSec": 16.4881,
+        "endSec": 16.7857
+      },
+      {
+        "text": "backing",
+        "startSec": 16.7857,
+        "endSec": 17.1905
+      },
+      {
+        "text": "and",
+        "startSec": 17.4643,
+        "endSec": 17.5476
+      },
+      {
+        "text": "seventy-five",
+        "startSec": 17.5476,
+        "endSec": 18.2143
+      },
+      {
+        "text": "percent",
+        "startSec": 18.2143,
+        "endSec": 18.619
+      },
+      {
+        "text": "real",
+        "startSec": 18.619,
+        "endSec": 18.8928
+      },
+      {
+        "text": "yield",
+        "startSec": 18.8929,
+        "endSec": 19.2738
+      },
+      {
+        "text": "powering",
+        "startSec": 19.2857,
+        "endSec": 19.7143
+      },
+      {
+        "text": "Astro",
+        "startSec": 19.7143,
+        "endSec": 20.0714
+      },
+      {
+        "text": "Perp",
+        "startSec": 20.0714,
+        "endSec": 20.3928
+      },
+      {
+        "text": "GnoSwap",
+        "startSec": 20.7381,
+        "endSec": 21.381
+      },
+      {
+        "text": "and",
+        "startSec": 21.8095,
+        "endSec": 21.8929
+      },
+      {
+        "text": "Astro",
+        "startSec": 22.0,
+        "endSec": 22.381
+      },
+      {
+        "text": "Lock",
+        "startSec": 22.3929,
+        "endSec": 22.7619
+      }
+    ]
+  },
+  {
+    "id": "highlight-isolated-cdp",
+    "act": 2,
+    "actLabel": "02 / CORE HIGHLIGHTS",
+    "title": "Isolated Multi-Branch CDPs",
+    "leadSec": 0.6,
+    "tailSec": 0.8,
+    "tts": "Highlight one: Isolated Multi-Branch C D P s. Native G not vaults operate independently from bridged w ETH vaults — each with its own debt ceiling, liquidation pool, and collateral parameters, plus a built-in adapter for self-repaying GnoSwap L P N F T vaults.",
+    "voice": "en-US-AndrewMultilingualNeural",
+    "mp3File": "scene-highlight-isolated-cdp.mp3",
+    "durationSec": 17.952,
+    "usedFallbackWords": false,
+    "words": [
+      {
+        "text": "Highlight",
+        "startSec": 0.1071,
+        "endSec": 0.4643
+      },
+      {
+        "text": "one",
+        "startSec": 0.4643,
+        "endSec": 0.7619
+      },
+      {
+        "text": "Isolated",
+        "startSec": 1.3453,
+        "endSec": 1.881
+      },
+      {
+        "text": "Multi-Branch",
+        "startSec": 1.8929,
+        "endSec": 2.5953
+      },
+      {
+        "text": "C",
+        "startSec": 2.6071,
+        "endSec": 2.869
+      },
+      {
+        "text": "D",
+        "startSec": 2.869,
+        "endSec": 3.0238
+      },
+      {
+        "text": "P",
+        "startSec": 3.0357,
+        "endSec": 3.3095
+      },
+      {
+        "text": "s",
+        "startSec": 3.3214,
+        "endSec": 3.8095
+      },
+      {
+        "text": "Native",
+        "startSec": 4.2143,
+        "endSec": 4.5119
+      },
+      {
+        "text": "G",
+        "startSec": 4.5119,
+        "endSec": 4.6667
+      },
+      {
+        "text": "not",
+        "startSec": 4.6667,
+        "endSec": 4.9405
+      },
+      {
+        "text": "vaults",
+        "startSec": 4.9524,
+        "endSec": 5.2738
+      },
+      {
+        "text": "operate",
+        "startSec": 5.3333,
+        "endSec": 5.8452
+      },
+      {
+        "text": "independently",
+        "startSec": 5.9047,
+        "endSec": 6.5357
+      },
+      {
+        "text": "from",
+        "startSec": 6.5357,
+        "endSec": 6.7024
+      },
+      {
+        "text": "bridged",
+        "startSec": 6.7143,
+        "endSec": 7.25
+      },
+      {
+        "text": "w",
+        "startSec": 7.3453,
+        "endSec": 7.6429
+      },
+      {
+        "text": "ETH",
+        "startSec": 7.6547,
+        "endSec": 8.131
+      },
+      {
+        "text": "vaults",
+        "startSec": 8.1429,
+        "endSec": 8.5953
+      },
+      {
+        "text": "each",
+        "startSec": 9.0357,
+        "endSec": 9.2024
+      },
+      {
+        "text": "with",
+        "startSec": 9.2143,
+        "endSec": 9.3452
+      },
+      {
+        "text": "its",
+        "startSec": 9.3453,
+        "endSec": 9.4643
+      },
+      {
+        "text": "own",
+        "startSec": 9.4762,
+        "endSec": 9.7024
+      },
+      {
+        "text": "debt",
+        "startSec": 9.7143,
+        "endSec": 9.9167
+      },
+      {
+        "text": "ceiling",
+        "startSec": 9.9167,
+        "endSec": 10.3929
+      },
+      {
+        "text": "liquidation",
+        "startSec": 10.6667,
+        "endSec": 11.2262
+      },
+      {
+        "text": "pool",
+        "startSec": 11.2381,
+        "endSec": 11.5952
+      },
+      {
+        "text": "and",
+        "startSec": 11.869,
+        "endSec": 11.9405
+      },
+      {
+        "text": "collateral",
+        "startSec": 11.9524,
+        "endSec": 12.3928
+      },
+      {
+        "text": "parameters",
+        "startSec": 12.3929,
+        "endSec": 13.0953
+      },
+      {
+        "text": "plus",
+        "startSec": 13.3095,
+        "endSec": 13.5476
+      },
+      {
+        "text": "a",
+        "startSec": 13.5595,
+        "endSec": 13.631
+      },
+      {
+        "text": "built-in",
+        "startSec": 13.6429,
+        "endSec": 14.0
+      },
+      {
+        "text": "adapter",
+        "startSec": 14.0,
+        "endSec": 14.4405
+      },
+      {
+        "text": "for",
+        "startSec": 14.4524,
+        "endSec": 14.5833
+      },
+      {
+        "text": "self-repaying",
+        "startSec": 14.5953,
+        "endSec": 15.381
+      },
+      {
+        "text": "GnoSwap",
+        "startSec": 15.3929,
+        "endSec": 15.9048
+      },
+      {
+        "text": "L",
+        "startSec": 16.0595,
+        "endSec": 16.1667
+      },
+      {
+        "text": "P",
+        "startSec": 16.1667,
+        "endSec": 16.3929
+      },
+      {
+        "text": "N",
+        "startSec": 16.4047,
+        "endSec": 16.5714
+      },
+      {
+        "text": "F",
+        "startSec": 16.7857,
+        "endSec": 16.881
+      },
+      {
+        "text": "T",
+        "startSec": 16.8929,
+        "endSec": 17.0714
+      },
+      {
+        "text": "vaults",
+        "startSec": 17.0714,
+        "endSec": 17.6071
+      }
+    ]
+  },
+  {
+    "id": "highlight-por-breaker",
+    "act": 2,
+    "actLabel": "02 / CORE HIGHLIGHTS",
+    "title": "por_v2 Bridge Circuit Breaker",
+    "leadSec": 0.6,
+    "tailSec": 0.8,
+    "tts": "Highlight two: Real-time Proof-of-Reserve Circuit Breakers. Before any bridged debt mints, p o r v two verifies three-of-four Ed twenty-five five nineteen attestations. If bridge backing drops to ninety-two percent, w ETH borrowing pauses automatically within one block — while native G not keeps running smoothly.",
+    "voice": "en-US-BrianNeural",
+    "mp3File": "scene-highlight-por-breaker.mp3",
+    "durationSec": 18.84,
+    "usedFallbackWords": false,
+    "words": [
+      {
+        "text": "Highlight",
+        "startSec": 0.1,
+        "endSec": 0.5286
+      },
+      {
+        "text": "two",
+        "startSec": 0.5405,
+        "endSec": 0.7547
+      },
+      {
+        "text": "Real-time",
+        "startSec": 0.981,
+        "endSec": 1.3619
+      },
+      {
+        "text": "Proof-of-Reserve",
+        "startSec": 1.3738,
+        "endSec": 2.0762
+      },
+      {
+        "text": "Circuit",
+        "startSec": 2.0881,
+        "endSec": 2.4095
+      },
+      {
+        "text": "Breakers",
+        "startSec": 2.4214,
+        "endSec": 2.9095
+      },
+      {
+        "text": "Before",
+        "startSec": 3.2524,
+        "endSec": 3.7047
+      },
+      {
+        "text": "any",
+        "startSec": 3.7167,
+        "endSec": 3.8833
+      },
+      {
+        "text": "bridged",
+        "startSec": 3.8952,
+        "endSec": 4.2048
+      },
+      {
+        "text": "debt",
+        "startSec": 4.2167,
+        "endSec": 4.419
+      },
+      {
+        "text": "mints",
+        "startSec": 4.431,
+        "endSec": 4.7762
+      },
+      {
+        "text": "p",
+        "startSec": 4.8476,
+        "endSec": 5.0976
+      },
+      {
+        "text": "o",
+        "startSec": 5.1214,
+        "endSec": 5.2285
+      },
+      {
+        "text": "r",
+        "startSec": 5.2405,
+        "endSec": 5.419
+      },
+      {
+        "text": "v",
+        "startSec": 5.431,
+        "endSec": 5.6333
+      },
+      {
+        "text": "two",
+        "startSec": 5.6452,
+        "endSec": 5.8833
+      },
+      {
+        "text": "verifies",
+        "startSec": 5.8952,
+        "endSec": 6.5738
+      },
+      {
+        "text": "three-of-four",
+        "startSec": 6.5857,
+        "endSec": 7.3119
+      },
+      {
+        "text": "Ed",
+        "startSec": 7.3833,
+        "endSec": 7.5381
+      },
+      {
+        "text": "twenty-five",
+        "startSec": 7.55,
+        "endSec": 8.2286
+      },
+      {
+        "text": "five",
+        "startSec": 8.3119,
+        "endSec": 8.6929
+      },
+      {
+        "text": "nineteen",
+        "startSec": 8.7286,
+        "endSec": 9.2286
+      },
+      {
+        "text": "attestations",
+        "startSec": 9.2405,
+        "endSec": 10.1333
+      },
+      {
+        "text": "If",
+        "startSec": 10.4786,
+        "endSec": 10.669
+      },
+      {
+        "text": "bridge",
+        "startSec": 10.681,
+        "endSec": 10.9547
+      },
+      {
+        "text": "backing",
+        "startSec": 10.9667,
+        "endSec": 11.2762
+      },
+      {
+        "text": "drops",
+        "startSec": 11.2881,
+        "endSec": 11.6333
+      },
+      {
+        "text": "to",
+        "startSec": 11.6453,
+        "endSec": 11.7286
+      },
+      {
+        "text": "ninety-two",
+        "startSec": 11.7405,
+        "endSec": 12.2285
+      },
+      {
+        "text": "percent",
+        "startSec": 12.2405,
+        "endSec": 12.7047
+      },
+      {
+        "text": "w",
+        "startSec": 12.7881,
+        "endSec": 13.1571
+      },
+      {
+        "text": "ETH",
+        "startSec": 13.2286,
+        "endSec": 13.7762
+      },
+      {
+        "text": "borrowing",
+        "startSec": 13.7881,
+        "endSec": 14.1928
+      },
+      {
+        "text": "pauses",
+        "startSec": 14.2048,
+        "endSec": 14.7524
+      },
+      {
+        "text": "automatically",
+        "startSec": 14.7643,
+        "endSec": 15.4072
+      },
+      {
+        "text": "within",
+        "startSec": 15.419,
+        "endSec": 15.7881
+      },
+      {
+        "text": "one",
+        "startSec": 15.8,
+        "endSec": 16.0143
+      },
+      {
+        "text": "block",
+        "startSec": 16.0262,
+        "endSec": 16.3715
+      },
+      {
+        "text": "while",
+        "startSec": 16.4905,
+        "endSec": 16.6928
+      },
+      {
+        "text": "native",
+        "startSec": 16.7048,
+        "endSec": 16.9785
+      },
+      {
+        "text": "G",
+        "startSec": 16.9905,
+        "endSec": 17.1928
+      },
+      {
+        "text": "not",
+        "startSec": 17.2048,
+        "endSec": 17.431
+      },
+      {
+        "text": "keeps",
+        "startSec": 17.4429,
+        "endSec": 17.7167
+      },
+      {
+        "text": "running",
+        "startSec": 17.7286,
+        "endSec": 17.9786
+      },
+      {
+        "text": "smoothly",
+        "startSec": 17.9905,
+        "endSec": 18.4905
+      }
+    ]
+  },
+  {
+    "id": "highlight-rate-yield",
+    "act": 2,
+    "actLabel": "02 / CORE HIGHLIGHTS",
+    "title": "User-Set Rates & Real Yield",
+    "leadSec": 0.6,
+    "tailSec": 0.8,
+    "tts": "Highlight three: Market-Driven Interest Rates and Real Yield. Borrowers choose their own rate using the live Redemption Risk Bar and non-custodial Auto-Rate Delegates — while seventy-five percent of borrow interest and five percent liquidation discounts flow straight to isolated Stability Pools.",
+    "voice": "en-US-AndrewMultilingualNeural",
+    "mp3File": "scene-highlight-rate-yield.mp3",
+    "durationSec": 18.024,
+    "usedFallbackWords": false,
+    "words": [
+      {
+        "text": "Highlight",
+        "startSec": 0.0953,
+        "endSec": 0.5357
+      },
+      {
+        "text": "three",
+        "startSec": 0.6667,
+        "endSec": 1.0714
+      },
+      {
+        "text": "Market-Driven",
+        "startSec": 1.5357,
+        "endSec": 2.119
+      },
+      {
+        "text": "Interest",
+        "startSec": 2.131,
+        "endSec": 2.5119
+      },
+      {
+        "text": "Rates",
+        "startSec": 2.5238,
+        "endSec": 2.9405
+      },
+      {
+        "text": "and",
+        "startSec": 3.1547,
+        "endSec": 3.3452
+      },
+      {
+        "text": "Real",
+        "startSec": 3.3453,
+        "endSec": 3.6429
+      },
+      {
+        "text": "Yield",
+        "startSec": 3.6429,
+        "endSec": 4.0476
+      },
+      {
+        "text": "Borrowers",
+        "startSec": 4.4286,
+        "endSec": 4.9286
+      },
+      {
+        "text": "choose",
+        "startSec": 4.9405,
+        "endSec": 5.25
+      },
+      {
+        "text": "their",
+        "startSec": 5.2619,
+        "endSec": 5.4762
+      },
+      {
+        "text": "own",
+        "startSec": 5.5357,
+        "endSec": 5.7857
+      },
+      {
+        "text": "rate",
+        "startSec": 5.7976,
+        "endSec": 6.119
+      },
+      {
+        "text": "using",
+        "startSec": 6.131,
+        "endSec": 6.4762
+      },
+      {
+        "text": "the",
+        "startSec": 6.4762,
+        "endSec": 6.5595
+      },
+      {
+        "text": "live",
+        "startSec": 6.5595,
+        "endSec": 6.869
+      },
+      {
+        "text": "Redemption",
+        "startSec": 6.869,
+        "endSec": 7.3452
+      },
+      {
+        "text": "Risk",
+        "startSec": 7.3453,
+        "endSec": 7.6071
+      },
+      {
+        "text": "Bar",
+        "startSec": 7.6071,
+        "endSec": 7.9762
+      },
+      {
+        "text": "and",
+        "startSec": 8.25,
+        "endSec": 8.3571
+      },
+      {
+        "text": "non-custodial",
+        "startSec": 8.4643,
+        "endSec": 9.3333
+      },
+      {
+        "text": "Auto-Rate",
+        "startSec": 9.3453,
+        "endSec": 9.7738
+      },
+      {
+        "text": "Delegates",
+        "startSec": 9.7738,
+        "endSec": 10.3452
+      },
+      {
+        "text": "while",
+        "startSec": 10.7262,
+        "endSec": 10.869
+      },
+      {
+        "text": "seventy-five",
+        "startSec": 10.869,
+        "endSec": 11.4643
+      },
+      {
+        "text": "percent",
+        "startSec": 11.4762,
+        "endSec": 11.9405
+      },
+      {
+        "text": "of",
+        "startSec": 12.0119,
+        "endSec": 12.0952
+      },
+      {
+        "text": "borrow",
+        "startSec": 12.0953,
+        "endSec": 12.4405
+      },
+      {
+        "text": "interest",
+        "startSec": 12.4524,
+        "endSec": 12.9286
+      },
+      {
+        "text": "and",
+        "startSec": 13.0714,
+        "endSec": 13.1785
+      },
+      {
+        "text": "five",
+        "startSec": 13.1786,
+        "endSec": 13.5476
+      },
+      {
+        "text": "percent",
+        "startSec": 13.5595,
+        "endSec": 13.869
+      },
+      {
+        "text": "liquidation",
+        "startSec": 13.869,
+        "endSec": 14.369
+      },
+      {
+        "text": "discounts",
+        "startSec": 14.381,
+        "endSec": 14.8572
+      },
+      {
+        "text": "flow",
+        "startSec": 14.869,
+        "endSec": 15.2857
+      },
+      {
+        "text": "straight",
+        "startSec": 15.2857,
+        "endSec": 15.7024
+      },
+      {
+        "text": "to",
+        "startSec": 15.8929,
+        "endSec": 16.0715
+      },
+      {
+        "text": "isolated",
+        "startSec": 16.1786,
+        "endSec": 16.7262
+      },
+      {
+        "text": "Stability",
+        "startSec": 16.7381,
+        "endSec": 17.1905
+      },
+      {
+        "text": "Pools",
+        "startSec": 17.1905,
+        "endSec": 17.6667
+      }
+    ]
+  },
+  {
+    "id": "highlight-capped-psm",
+    "act": 2,
+    "actLabel": "02 / CORE HIGHLIGHTS",
+    "title": "4-Gate Capped PSM & Peg",
+    "leadSec": 0.6,
+    "tailSec": 0.8,
+    "tts": "Highlight four: The Four-Gate Capped P S M. One-to-one i b c U S D C swaps require active bridge reserves, a price above zero point nine eight five dollars, and a strict twenty-five percent supply cap. Even if U S D C depegs and Swap In locks, Swap Out stays open so holders can always exit.",
+    "voice": "en-US-BrianNeural",
+    "mp3File": "scene-highlight-capped-psm.mp3",
+    "durationSec": 17.928,
+    "usedFallbackWords": false,
+    "words": [
+      {
+        "text": "Highlight",
+        "startSec": 0.1,
+        "endSec": 0.5048
+      },
+      {
+        "text": "four",
+        "startSec": 0.5167,
+        "endSec": 0.8262
+      },
+      {
+        "text": "The",
+        "startSec": 0.9095,
+        "endSec": 1.0167
+      },
+      {
+        "text": "Four-Gate",
+        "startSec": 1.0286,
+        "endSec": 1.4095
+      },
+      {
+        "text": "Capped",
+        "startSec": 1.4214,
+        "endSec": 1.7071
+      },
+      {
+        "text": "P",
+        "startSec": 1.719,
+        "endSec": 1.8381
+      },
+      {
+        "text": "S",
+        "startSec": 1.85,
+        "endSec": 2.0524
+      },
+      {
+        "text": "M",
+        "startSec": 2.0643,
+        "endSec": 2.2905
+      },
+      {
+        "text": "One-to-one",
+        "startSec": 2.6333,
+        "endSec": 3.169
+      },
+      {
+        "text": "i",
+        "startSec": 3.181,
+        "endSec": 3.2643
+      },
+      {
+        "text": "b",
+        "startSec": 3.2762,
+        "endSec": 3.431
+      },
+      {
+        "text": "c",
+        "startSec": 3.4429,
+        "endSec": 3.6691
+      },
+      {
+        "text": "U",
+        "startSec": 3.681,
+        "endSec": 3.8238
+      },
+      {
+        "text": "S",
+        "startSec": 3.8357,
+        "endSec": 4.05
+      },
+      {
+        "text": "D",
+        "startSec": 4.0857,
+        "endSec": 4.3
+      },
+      {
+        "text": "C",
+        "startSec": 4.3119,
+        "endSec": 4.5262
+      },
+      {
+        "text": "swaps",
+        "startSec": 4.5381,
+        "endSec": 4.9785
+      },
+      {
+        "text": "require",
+        "startSec": 4.9905,
+        "endSec": 5.5619
+      },
+      {
+        "text": "active",
+        "startSec": 5.5738,
+        "endSec": 5.8952
+      },
+      {
+        "text": "bridge",
+        "startSec": 5.9071,
+        "endSec": 6.1452
+      },
+      {
+        "text": "reserves",
+        "startSec": 6.1571,
+        "endSec": 6.6571
+      },
+      {
+        "text": "a",
+        "startSec": 6.7405,
+        "endSec": 6.8119
+      },
+      {
+        "text": "price",
+        "startSec": 6.8238,
+        "endSec": 7.1214
+      },
+      {
+        "text": "above",
+        "startSec": 7.1333,
+        "endSec": 7.3952
+      },
+      {
+        "text": "zero",
+        "startSec": 7.4071,
+        "endSec": 7.7524
+      },
+      {
+        "text": "point",
+        "startSec": 7.7643,
+        "endSec": 8.181
+      },
+      {
+        "text": "nine",
+        "startSec": 8.1929,
+        "endSec": 8.5619
+      },
+      {
+        "text": "eight",
+        "startSec": 8.6214,
+        "endSec": 8.8
+      },
+      {
+        "text": "five",
+        "startSec": 8.8119,
+        "endSec": 9.1452
+      },
+      {
+        "text": "dollars",
+        "startSec": 9.1571,
+        "endSec": 9.5857
+      },
+      {
+        "text": "and",
+        "startSec": 9.6095,
+        "endSec": 9.7524
+      },
+      {
+        "text": "a",
+        "startSec": 9.7643,
+        "endSec": 9.8119
+      },
+      {
+        "text": "strict",
+        "startSec": 9.8238,
+        "endSec": 10.1452
+      },
+      {
+        "text": "twenty-five",
+        "startSec": 10.1571,
+        "endSec": 10.7524
+      },
+      {
+        "text": "percent",
+        "startSec": 10.7643,
+        "endSec": 11.1214
+      },
+      {
+        "text": "supply",
+        "startSec": 11.1333,
+        "endSec": 11.4786
+      },
+      {
+        "text": "cap",
+        "startSec": 11.4905,
+        "endSec": 11.8
+      },
+      {
+        "text": "Even",
+        "startSec": 12.1453,
+        "endSec": 12.419
+      },
+      {
+        "text": "if",
+        "startSec": 12.431,
+        "endSec": 12.5262
+      },
+      {
+        "text": "U",
+        "startSec": 12.5381,
+        "endSec": 12.6452
+      },
+      {
+        "text": "S",
+        "startSec": 12.6571,
+        "endSec": 12.8476
+      },
+      {
+        "text": "D",
+        "startSec": 12.8595,
+        "endSec": 13.0619
+      },
+      {
+        "text": "C",
+        "startSec": 13.0738,
+        "endSec": 13.3
+      },
+      {
+        "text": "depegs",
+        "startSec": 13.3119,
+        "endSec": 13.8595
+      },
+      {
+        "text": "and",
+        "startSec": 13.8714,
+        "endSec": 13.9905
+      },
+      {
+        "text": "Swap",
+        "startSec": 14.0024,
+        "endSec": 14.3
+      },
+      {
+        "text": "In",
+        "startSec": 14.3119,
+        "endSec": 14.419
+      },
+      {
+        "text": "locks",
+        "startSec": 14.431,
+        "endSec": 14.8357
+      },
+      {
+        "text": "Swap",
+        "startSec": 14.931,
+        "endSec": 15.2405
+      },
+      {
+        "text": "Out",
+        "startSec": 15.2524,
+        "endSec": 15.3833
+      },
+      {
+        "text": "stays",
+        "startSec": 15.3953,
+        "endSec": 15.8119
+      },
+      {
+        "text": "open",
+        "startSec": 15.8953,
+        "endSec": 16.1453
+      },
+      {
+        "text": "so",
+        "startSec": 16.1571,
+        "endSec": 16.3357
+      },
+      {
+        "text": "holders",
+        "startSec": 16.3476,
+        "endSec": 16.7405
+      },
+      {
+        "text": "can",
+        "startSec": 16.7524,
+        "endSec": 16.8953
+      },
+      {
+        "text": "always",
+        "startSec": 16.9071,
+        "endSec": 17.2405
+      },
+      {
+        "text": "exit",
+        "startSec": 17.2524,
+        "endSec": 17.5738
+      }
+    ]
+  },
+  {
+    "id": "dev-guide",
+    "act": 3,
+    "actLabel": "03 / DEVELOPER GUIDE",
+    "title": "Integrate in 3 Steps",
+    "leadSec": 0.6,
+    "tailSec": 0.85,
+    "tts": "Building with a U S D takes minutes. Install the zero-dependency TypeScript S D K, fetch live AstroOracle price bundles for one-popup Adena transactions, and integrate composable Gno V M realms protected by on-chain invariants.",
+    "voice": "en-US-AndrewMultilingualNeural",
+    "mp3File": "scene-dev-guide.mp3",
+    "durationSec": 15.84,
+    "usedFallbackWords": false,
+    "words": [
+      {
+        "text": "Building",
+        "startSec": 0.0953,
+        "endSec": 0.3333
+      },
+      {
+        "text": "with",
+        "startSec": 0.3333,
+        "endSec": 0.4881
+      },
+      {
+        "text": "a",
+        "startSec": 0.631,
+        "endSec": 0.75
+      },
+      {
+        "text": "U",
+        "startSec": 0.75,
+        "endSec": 1.0119
+      },
+      {
+        "text": "S",
+        "startSec": 1.0238,
+        "endSec": 1.2738
+      },
+      {
+        "text": "D",
+        "startSec": 1.2738,
+        "endSec": 1.5952
+      },
+      {
+        "text": "takes",
+        "startSec": 1.7262,
+        "endSec": 2.0
+      },
+      {
+        "text": "minutes",
+        "startSec": 2.0119,
+        "endSec": 2.5357
+      },
+      {
+        "text": "Install",
+        "startSec": 2.9167,
+        "endSec": 3.4286
+      },
+      {
+        "text": "the",
+        "startSec": 3.4286,
+        "endSec": 3.5238
+      },
+      {
+        "text": "zero-dependency",
+        "startSec": 3.5357,
+        "endSec": 4.3928
+      },
+      {
+        "text": "TypeScript",
+        "startSec": 4.4047,
+        "endSec": 5.1428
+      },
+      {
+        "text": "S",
+        "startSec": 5.1547,
+        "endSec": 5.3214
+      },
+      {
+        "text": "D",
+        "startSec": 5.3214,
+        "endSec": 5.5119
+      },
+      {
+        "text": "K",
+        "startSec": 5.5119,
+        "endSec": 5.9048
+      },
+      {
+        "text": "fetch",
+        "startSec": 6.3214,
+        "endSec": 6.619
+      },
+      {
+        "text": "live",
+        "startSec": 6.619,
+        "endSec": 7.0833
+      },
+      {
+        "text": "AstroOracle",
+        "startSec": 7.25,
+        "endSec": 7.7976
+      },
+      {
+        "text": "price",
+        "startSec": 7.8095,
+        "endSec": 8.0952
+      },
+      {
+        "text": "bundles",
+        "startSec": 8.1071,
+        "endSec": 8.4762
+      },
+      {
+        "text": "for",
+        "startSec": 8.6905,
+        "endSec": 8.9167
+      },
+      {
+        "text": "one-popup",
+        "startSec": 8.9286,
+        "endSec": 9.7262
+      },
+      {
+        "text": "Adena",
+        "startSec": 9.8214,
+        "endSec": 10.131
+      },
+      {
+        "text": "transactions",
+        "startSec": 10.131,
+        "endSec": 10.9524
+      },
+      {
+        "text": "and",
+        "startSec": 11.3095,
+        "endSec": 11.4643
+      },
+      {
+        "text": "integrate",
+        "startSec": 11.5119,
+        "endSec": 11.9881
+      },
+      {
+        "text": "composable",
+        "startSec": 12.0,
+        "endSec": 12.631
+      },
+      {
+        "text": "Gno",
+        "startSec": 12.631,
+        "endSec": 12.8571
+      },
+      {
+        "text": "V",
+        "startSec": 12.8571,
+        "endSec": 13.0952
+      },
+      {
+        "text": "M",
+        "startSec": 13.1071,
+        "endSec": 13.2976
+      },
+      {
+        "text": "realms",
+        "startSec": 13.3095,
+        "endSec": 13.6548
+      },
+      {
+        "text": "protected",
+        "startSec": 13.6667,
+        "endSec": 14.1905
+      },
+      {
+        "text": "by",
+        "startSec": 14.1905,
+        "endSec": 14.369
+      },
+      {
+        "text": "on-chain",
+        "startSec": 14.381,
+        "endSec": 14.7976
+      },
+      {
+        "text": "invariants",
+        "startSec": 14.8095,
+        "endSec": 15.4762
+      }
+    ]
+  },
+  {
+    "id": "roadmap-outro",
+    "act": 4,
+    "actLabel": "04 / ROADMAP & LAUNCH",
+    "title": "Onyx Live · Mainnet Ready",
+    "leadSec": 0.6,
+    "tailSec": 3.5,
+    "tts": "a U S D v two and p o r v two are live today on Onyx testnet. Next come self-repaying L P N F T collateral, Oracle v three Merkle proofs, external audits, and Gno land mainnet with Union Z K I B C. Explore the live app at stable dot astroteam dot site.",
+    "voice": "en-US-AndrewMultilingualNeural",
+    "mp3File": "scene-roadmap-outro.mp3",
+    "durationSec": 20.016,
+    "usedFallbackWords": false,
+    "words": [
+      {
+        "text": "a",
+        "startSec": 0.0833,
+        "endSec": 0.1786
+      },
+      {
+        "text": "U",
+        "startSec": 0.1786,
+        "endSec": 0.4286
+      },
+      {
+        "text": "S",
+        "startSec": 0.4405,
+        "endSec": 0.7142
+      },
+      {
+        "text": "D",
+        "startSec": 0.8452,
+        "endSec": 0.9881
+      },
+      {
+        "text": "v",
+        "startSec": 0.9881,
+        "endSec": 1.1428
+      },
+      {
+        "text": "two",
+        "startSec": 1.1429,
+        "endSec": 1.5833
+      },
+      {
+        "text": "and",
+        "startSec": 1.5953,
+        "endSec": 1.7381
+      },
+      {
+        "text": "p",
+        "startSec": 1.7381,
+        "endSec": 2.1785
+      },
+      {
+        "text": "o",
+        "startSec": 2.2857,
+        "endSec": 2.5
+      },
+      {
+        "text": "r",
+        "startSec": 2.5833,
+        "endSec": 2.75
+      },
+      {
+        "text": "v",
+        "startSec": 2.75,
+        "endSec": 2.9881
+      },
+      {
+        "text": "two",
+        "startSec": 2.9881,
+        "endSec": 3.3452
+      },
+      {
+        "text": "are",
+        "startSec": 3.3571,
+        "endSec": 3.5714
+      },
+      {
+        "text": "live",
+        "startSec": 3.5714,
+        "endSec": 3.9047
+      },
+      {
+        "text": "today",
+        "startSec": 3.9047,
+        "endSec": 4.2857
+      },
+      {
+        "text": "on",
+        "startSec": 4.5,
+        "endSec": 4.631
+      },
+      {
+        "text": "Onyx",
+        "startSec": 4.6429,
+        "endSec": 4.9405
+      },
+      {
+        "text": "testnet",
+        "startSec": 4.9405,
+        "endSec": 5.4881
+      },
+      {
+        "text": "Next",
+        "startSec": 5.8571,
+        "endSec": 6.0952
+      },
+      {
+        "text": "come",
+        "startSec": 6.0953,
+        "endSec": 6.3333
+      },
+      {
+        "text": "self-repaying",
+        "startSec": 6.3333,
+        "endSec": 7.2381
+      },
+      {
+        "text": "L",
+        "startSec": 7.25,
+        "endSec": 7.4643
+      },
+      {
+        "text": "P",
+        "startSec": 7.4762,
+        "endSec": 7.8333
+      },
+      {
+        "text": "N",
+        "startSec": 7.8453,
+        "endSec": 8.0953
+      },
+      {
+        "text": "F",
+        "startSec": 8.2619,
+        "endSec": 8.4167
+      },
+      {
+        "text": "T",
+        "startSec": 8.4286,
+        "endSec": 8.6786
+      },
+      {
+        "text": "collateral",
+        "startSec": 8.6786,
+        "endSec": 9.2738
+      },
+      {
+        "text": "Oracle",
+        "startSec": 9.6547,
+        "endSec": 10.0476
+      },
+      {
+        "text": "v",
+        "startSec": 10.0476,
+        "endSec": 10.4405
+      },
+      {
+        "text": "three",
+        "startSec": 10.5476,
+        "endSec": 10.9167
+      },
+      {
+        "text": "Merkle",
+        "startSec": 10.9286,
+        "endSec": 11.2857
+      },
+      {
+        "text": "proofs",
+        "startSec": 11.2976,
+        "endSec": 11.8333
+      },
+      {
+        "text": "external",
+        "startSec": 12.0238,
+        "endSec": 12.4881
+      },
+      {
+        "text": "audits",
+        "startSec": 12.4881,
+        "endSec": 12.9643
+      },
+      {
+        "text": "and",
+        "startSec": 13.1905,
+        "endSec": 13.3452
+      },
+      {
+        "text": "Gno",
+        "startSec": 13.3571,
+        "endSec": 13.5476
+      },
+      {
+        "text": "land",
+        "startSec": 13.5476,
+        "endSec": 13.8095
+      },
+      {
+        "text": "mainnet",
+        "startSec": 13.8095,
+        "endSec": 14.2262
+      },
+      {
+        "text": "with",
+        "startSec": 14.2381,
+        "endSec": 14.3928
+      },
+      {
+        "text": "Union",
+        "startSec": 14.4047,
+        "endSec": 14.7619
+      },
+      {
+        "text": "Z",
+        "startSec": 14.7738,
+        "endSec": 15.0238
+      },
+      {
+        "text": "K",
+        "startSec": 15.0238,
+        "endSec": 15.4047
+      },
+      {
+        "text": "I",
+        "startSec": 15.5476,
+        "endSec": 15.6667
+      },
+      {
+        "text": "B",
+        "startSec": 15.6667,
+        "endSec": 15.869
+      },
+      {
+        "text": "C",
+        "startSec": 15.869,
+        "endSec": 16.25
+      },
+      {
+        "text": "Explore",
+        "startSec": 16.7024,
+        "endSec": 17.1071
+      },
+      {
+        "text": "the",
+        "startSec": 17.1071,
+        "endSec": 17.1785
+      },
+      {
+        "text": "live",
+        "startSec": 17.1786,
+        "endSec": 17.4762
+      },
+      {
+        "text": "app",
+        "startSec": 17.4881,
+        "endSec": 17.7143
+      },
+      {
+        "text": "at",
+        "startSec": 17.7262,
+        "endSec": 17.7857
+      },
+      {
+        "text": "stable",
+        "startSec": 17.7857,
+        "endSec": 18.1905
+      },
+      {
+        "text": "dot",
+        "startSec": 18.25,
+        "endSec": 18.3929
+      },
+      {
+        "text": "astroteam",
+        "startSec": 18.5238,
+        "endSec": 19.0595
+      },
+      {
+        "text": "dot",
+        "startSec": 19.0595,
+        "endSec": 19.2262
+      },
+      {
+        "text": "site",
+        "startSec": 19.2381,
+        "endSec": 19.6547
+      }
+    ]
+  }
+]

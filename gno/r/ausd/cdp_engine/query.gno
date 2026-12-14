@@ -54,9 +54,11 @@ func HasVault(vaultID uint64) bool {
 // ---------------------------------------------------------------- JSON helpers
 
 func writeBranchJSON(b *strings.Builder, rec *BranchRecord, priceUsd8 uint64, now int64) {
-	tcr := math.TCRBps(rec.State.TotalCollateral, priceUsd8, rec.Config.CollateralDecimals, rec.State.TotalPrincipalDebt)
-	recovery := rec.State.TotalPrincipalDebt > 0 && tcr < rec.Config.CCRBps
-	decayedBase := math.DecayBaseRate(rec.State.RedeemBaseRateBps, now-rec.State.LastRedeemTime, rec.Config.RedeemBaseHalfLifeSec)
+	effDebt := branchEffectiveDebt(rec)
+	tcr := math.TCRBps(rec.State.TotalCollateral, priceUsd8, rec.Config.CollateralDecimals, effDebt)
+	recovery := effDebt > 0 && tcr < rec.Config.CCRBps
+	decayedE18 := math.DecayBaseRate(rec.State.RedeemBaseRateE18, now-rec.State.LastRedeemTime, rec.Config.RedeemBaseHalfLifeSec)
+	decayedBase := math.BaseRateE18ToBpsCeil(decayedE18)
 
 	b.WriteString(`{"branch_id":"`)
 	b.WriteString(types_v2.EscapeJSON(rec.Config.BranchID))
@@ -384,7 +386,7 @@ func ExportSolvencyStatelessJSON(packedFeeds string) string {
 			price = ov
 		}
 		collVal, _ := math.CollValueUsd8U64(rec.State.TotalCollateral, price, rec.Config.CollateralDecimals)
-		tcr := math.TCRBps(rec.State.TotalCollateral, price, rec.Config.CollateralDecimals, rec.State.TotalPrincipalDebt)
+		tcr := math.TCRBps(rec.State.TotalCollateral, price, rec.Config.CollateralDecimals, branchEffectiveDebt(rec))
 		var scrHeadroom int64
 		if tcr == math.MaxICR {
 			scrHeadroom = int64(fp.BpsScale)
@@ -496,7 +498,7 @@ func CheckInvariants() error {
 			return true
 		}
 
-		var sumColl, sumStake uint64
+		var sumColl, sumStake, branchSumGas uint64
 		sumWeighted := fp.U128Zero()
 		idxCount := 0
 		rec.SortedVaultIndex.Iterate("", "", func(k string, val any) bool {
@@ -531,6 +533,11 @@ func CheckInvariants() error {
 				invErr = types.ErrInvariantViolation
 				return true
 			}
+			branchSumGas, ok = fp.AddU64(branchSumGas, vt.LiqGasReserveAusd)
+			if !ok {
+				invErr = types.ErrInvariantViolation
+				return true
+			}
 			sumGasReserves, ok = fp.AddU64(sumGasReserves, vt.LiqGasReserveAusd)
 			if !ok {
 				invErr = types.ErrInvariantViolation
@@ -542,7 +549,11 @@ func CheckInvariants() error {
 		if invErr != nil {
 			return true
 		}
-		if idxCount != rec.VaultCount || sumStake != rec.TotalStake || sumWeighted.Cmp(rec.WeightedDebtRateSum) != 0 {
+		if idxCount != rec.VaultCount || sumStake != rec.TotalStake || sumWeighted.Cmp(rec.WeightedDebtRateSum) != 0 || branchSumGas != rec.TotalGasReserveAusd {
+			invErr = types.ErrInvariantViolation
+			return true
+		}
+		if rec.VaultCount == 0 && !rec.Config.Shutdown && rec.StreamedInterestCredit != 0 {
 			invErr = types.ErrInvariantViolation
 			return true
 		}
@@ -638,7 +649,8 @@ func Render(path string) string {
 	branches.Iterate("", "", func(_ string, v any) bool {
 		rec := v.(*BranchRecord)
 		price := latestFeedPrice(rec)
-		tcr := math.TCRBps(rec.State.TotalCollateral, price, rec.Config.CollateralDecimals, rec.State.TotalPrincipalDebt)
+		effDebt := branchEffectiveDebt(rec)
+		tcr := math.TCRBps(rec.State.TotalCollateral, price, rec.Config.CollateralDecimals, effDebt)
 		tcrStr := "∞"
 		if tcr != math.MaxICR {
 			tcrStr = types_v2.FormatFixed(tcr, 2) + "%"
@@ -648,7 +660,7 @@ func Render(path string) string {
 			status = "SHUTDOWN"
 		} else if rec.Config.MintPaused {
 			status = "MINT_PAUSED"
-		} else if rec.State.TotalPrincipalDebt > 0 && tcr < rec.Config.CCRBps {
+		} else if effDebt > 0 && tcr < rec.Config.CCRBps {
 			status = "RECOVERY"
 		}
 		b.WriteString("| " + rec.Config.BranchID + " | " + string(rec.Config.Kind) + " | " +

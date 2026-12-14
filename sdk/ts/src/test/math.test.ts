@@ -82,6 +82,9 @@ test("rate change cooldown fee honors custom cooldownSec", () => {
   // Custom 3-day cooldown scales by cd (259_200), not hardcoded 7d
   const fee3d = rateChangeFeeAusd(10_000n * A, 500, 100, 259_200);
   assert.equal(fee3d, divCeil(10_000n * A * 500n * 259_200n, 10_000n * 31_536_000n));
+  // ECON-05: Down-jump 2000 -> 50 inside cooldown still charges on max(2000, 50) = 2000 bps
+  const feeDown = rateChangeFeeAusd(10_000n * A, 50, 100, 604_800, 2000);
+  assert.equal(feeDown, divCeil(10_000n * A * 2000n * 604_800n, 10_000n * 31_536_000n));
   assert.equal(rateChangeFeeAusd(10_000n * A, 500, 0, 0), 0n);
 });
 
@@ -188,6 +191,18 @@ test("redemption quote clamps fee to [min,max] and floors collateral", () => {
   });
   assert.equal(zeroRedeem.newBaseBps, 0n);
   assert.equal(zeroRedeem.feeBps, 50n);
+  // H-03 / ECON-07: huge redemption clamps base at maxFee - minFee (450 bps), and default half-life is 6h (21_600s)
+  assert.equal(big.newBaseBps, 450n);
+  assert.equal(decayBaseRateBps(400, 21_600), 200n);
+  const dust = quoteRedemption({
+    ausdAmount: 10_000n, // $0.01
+    baseRateBps: 0,
+    secSinceLastRedeem: 0,
+    branchDebtAusd: 1_000_000n * A,
+    priceUsd8: 150_000_000n,
+    collDecimals: 6,
+  });
+  assert.equal(dust.newBaseBps, 1n); // ceil(0.5e18 * 1e4 / 1e12) = 5e9 -> ceil(/1e14) = 1 bps only once, NOT 1 bps per micro-dust loop
 });
 
 test("PSM quotes and cap room", () => {

@@ -97,3 +97,48 @@ func RedemptionFeeBps(minFeeBps, maxFeeBps, baseBps uint64) uint64 {
 func RedemptionFeeAusd(amountAusd, feeBps uint64) (uint64, bool) {
 	return MulDiv64Ceil(amountAusd, feeBps, BpsScale)
 }
+
+// BpsToE18 converts 1 bps (1e-4) to 1e18 base-rate scale (1e14).
+const BpsToE18 uint64 = AccScale / BpsScale
+
+// BaseRateIncreaseE18 returns ceil(redeemed * 0.5e18 / branchDebt) at 1e18 scale,
+// clamped to AccScale, preventing dust redemptions from adding >= 1 bps (H-03).
+func BaseRateIncreaseE18(redeemedAusd, branchDebtAusd uint64) uint64 {
+	if redeemedAusd == 0 {
+		return 0
+	}
+	if branchDebtAusd == 0 {
+		return AccScale
+	}
+	inc, ok := MulDiv64Ceil(redeemedAusd, AccScale/2, branchDebtAusd)
+	if !ok || inc > AccScale {
+		return AccScale
+	}
+	return inc
+}
+
+// UpdateBaseRateE18OnRedeem decays baseE18 over dt and adds BaseRateIncreaseE18,
+// clamping the stored value to maxBaseE18 (defaults to AccScale if 0) (H-03 / ECON-07).
+func UpdateBaseRateE18OnRedeem(baseE18 uint64, dt, halfLife int64, redeemedAusd, branchDebtAusd, maxBaseE18 uint64) uint64 {
+	if maxBaseE18 == 0 || maxBaseE18 > AccScale {
+		maxBaseE18 = AccScale
+	}
+	decayed := DecayBaseRateBps(baseE18, dt, halfLife)
+	inc := BaseRateIncreaseE18(redeemedAusd, branchDebtAusd)
+	s, ok := AddU64(decayed, inc)
+	if !ok || s > maxBaseE18 {
+		return maxBaseE18
+	}
+	return s
+}
+
+// BaseRateE18ToBpsCeil converts a 1e18 base rate to bps rounded up.
+func BaseRateE18ToBpsCeil(baseE18 uint64) uint64 {
+	bps, _ := MulDiv64Ceil(baseE18, 1, BpsToE18)
+	return bps
+}
+
+// RedemptionFeeBpsFromE18 returns min(maxFeeBps, max(minFeeBps, minFeeBps + ceil(baseE18 / 1e14))).
+func RedemptionFeeBpsFromE18(minFeeBps, maxFeeBps, baseE18 uint64) uint64 {
+	return RedemptionFeeBps(minFeeBps, maxFeeBps, BaseRateE18ToBpsCeil(baseE18))
+}

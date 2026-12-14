@@ -10,6 +10,7 @@ import (
 	"gno.land/p/ausd/types"
 	"gno.land/r/astrooracle/oracle_v2"
 	"gno.land/r/astrooracle/por_v2"
+	"gno.land/r/ausd/mock_bridged/mock_weth"
 )
 
 const testT0 int64 = 1700000000
@@ -118,6 +119,21 @@ func TestBridgeHealthAndCircuitBreaker(cur realm, t *testing.T) {
 		t.Fatalf("101.5%% backing WETH_BRIDGE = (%v, %q), want (true, ok)", ok, reason)
 	}
 	AssertBridgeHealthy("WETH_BRIDGE")
+
+	// 3b. ECON-04: Same-block GRC-20 TotalSupply > attested ReservesScaled trips AssertBridgeHealthyWithSupply immediately!
+	wethKey := mock_weth.GetRegistryKey()
+	wethAdm := mock_weth.Admin()
+	setCtx(wethAdm, testT0+105, 201)
+	mock_weth.AdminMint(cross(cur), testUserAddr, 50_000_000_00) // 50 wETH <= 101.5 -> passes
+	setCtx(testUserAddr, testT0+105, 201)
+	AssertBridgeHealthyWithSupply("WETH_BRIDGE", wethKey)
+	// Counterfeit mint pushes total supply to 150 wETH > 101.5 reserves in the exact same block
+	setCtx(wethAdm, testT0+105, 201)
+	mock_weth.AdminMint(cross(cur), testUserAddr, 100_000_000_00)
+	setCtx(testUserAddr, testT0+105, 201)
+	expectPanicIsWithSubstring(t, "same-block infinite mint caught", types.ErrBridgeUnhealthy, "live_supply_exceeds_por_reserves", func() {
+		AssertBridgeHealthyWithSupply("WETH_BRIDGE", wethKey)
+	})
 
 	// 4. Bridge exploit simulation: backing drops to 92% -> por_v2 trips AutoPaused circuit breaker.
 	setCtx(testUserAddr, testT0+205, 202)

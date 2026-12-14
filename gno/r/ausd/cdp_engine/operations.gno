@@ -62,6 +62,7 @@ func LiquidateBatchIDs(cur realm, branchID string, vaultIDs []uint64, packedObs 
 	}
 	pd := oracle_adapter.VerifyLatestOrNewer(cross(cur), rec.Config.OracleFeedID, packedObs, 0)
 	now := time.Now().Unix()
+	accrueBranchInterest(cur, rec, now)
 	keeper := cur.Previous().Address()
 
 	var liquidated uint64
@@ -92,6 +93,7 @@ func LiquidateBatchIDs(cur realm, branchID string, vaultIDs []uint64, packedObs 
 		rec.State.TotalPrincipalDebt = fp.SatSubU64(rec.State.TotalPrincipalDebt, vaultPrincipal)
 		if gasReserve > 0 {
 			totalGasReserveAusd = fp.SatSubU64(totalGasReserveAusd, gasReserve)
+			rec.TotalGasReserveAusd = fp.SatSubU64(rec.TotalGasReserveAusd, gasReserve)
 		}
 
 		// Keeper collateral tip (floored) + remaining collateral for SP / redistribution.
@@ -102,27 +104,29 @@ func LiquidateBatchIDs(cur realm, branchID string, vaultIDs []uint64, packedObs 
 		remColl := vaultColl - keeperTip
 		debtLeft := totalDebt
 
+		// ECON-01: Cap total seized collateral across Layer 1 + Layer 2 at debt*(1+LiqSPBonusBps)
+		// BEFORE splitting between SP and Redistribution so partial-SP liquidations never confiscate
+		// borrower equity or create +48% SP windfall MEV.
+		seizableColl := remColl
+		var ownerSurplus uint64
+		if bonusDebt, okB := fp.MulDiv64Floor(debtLeft, fp.BpsScale+rec.Config.LiqSPBonusBps, fp.BpsScale); okB {
+			if targetColl, okC := math.AusdToCollateral(bonusDebt, pd.Price, rec.Config.CollateralDecimals, false); okC && targetColl < remColl {
+				seizableColl = targetColl
+				ownerSurplus = remColl - seizableColl
+			}
+		}
+		remColl = seizableColl
+
 		// Layer 1: Isolated Branch Stability Pool offset.
 		spAvail := stability_pool.GetTotalDeposits(branchID)
 		var spOffset uint64
 		var spColl uint64
-		var ownerSurplus uint64
 
 		if spAvail > 0 && debtLeft > 0 {
 			debtForSP := fp.MinU64(debtLeft, spAvail)
 			if debtForSP == debtLeft {
-				// SP absorbs 100% of vault debt: cap SP collateral at debt*(1+spBonus) and refund any surplus to owner.
-				bonusDebt, okB := fp.MulDiv64Floor(debtForSP, fp.BpsScale+rec.Config.LiqSPBonusBps, fp.BpsScale)
-				if !okB {
-					spColl = remColl
-				} else if targetColl, okC := math.AusdToCollateral(bonusDebt, pd.Price, rec.Config.CollateralDecimals, false); okC && targetColl < remColl {
-					spColl = targetColl
-					ownerSurplus = remColl - spColl
-				} else {
-					spColl = remColl
-				}
+				spColl = remColl
 			} else {
-				// Partial SP absorption: allocate collateral pro-rata to SP so redistribution receives proportional collateral.
 				var okP bool
 				spColl, okP = fp.MulDiv64Floor(remColl, debtForSP, debtLeft)
 				if !okP || spColl > remColl {
@@ -138,9 +142,8 @@ func LiquidateBatchIDs(cur realm, branchID string, vaultIDs []uint64, packedObs 
 			debtLeft = fp.SatSubU64(debtLeft, spOffset)
 		}
 
-		// Return surplus collateral to owner when SP covered 100% of debt with leftover equity.
+		// Return surplus equity above 100% + LiqSPBonusBps to owner cleanly.
 		if ownerSurplus > 0 {
-			remColl = fp.SatSubU64(remColl, ownerSurplus)
 			rec.State.TotalCollateral = fp.SatSubU64(rec.State.TotalCollateral, ownerSurplus)
 			sendCollateral(cur, rec.Config, owner, ownerSurplus)
 		}
@@ -173,25 +176,84 @@ func LiquidateBatchIDs(cur realm, branchID string, vaultIDs []uint64, packedObs 
 				remColl = 0
 				debtLeft = 0
 			} else {
-				// Layer 3: No surviving vaults — absorb via Protocol Reserve backstop, else record bad debt.
-				if remColl > 0 {
-					rec.State.TotalCollateral = fp.SatSubU64(rec.State.TotalCollateral, remColl)
-					sendCollateral(cur, rec.Config, protocolReserveAddr, remColl)
-					remColl = 0
+				// Layer 3 (ECON-03): No surviving vaults left.
+				// Cover ONLY true shortfall beyond collateral value from protocolReserveAusd;
+				// retain remaining solvent collateral inside cdp_engine via auto-BranchShutdown
+				// so aUSD holders can redeem at par rather than creating spurious BadDebtAusd.
+				var backedAusd uint64
+				if remColl > 0 && pd.Price > 0 {
+					collVal := math.CollValueUsd8(remColl, pd.Price, rec.Config.CollateralDecimals)
+					backedAusd, _ = fp.MulDivU128x64ToU64Floor(collVal, 1, fp.UsdToAusdFactor)
 				}
-				cover := fp.MinU64(debtLeft, protocolReserveAusd)
+				shortfall := fp.SatSubU64(debtLeft, backedAusd)
+				cover := fp.MinU64(shortfall, protocolReserveAusd)
 				if cover > 0 {
 					protocolReserveAusd -= cover
 					ausd.Burn(cross(cur), mustInt64(cover))
 					debtLeft -= cover
 				}
-				if debtLeft > 0 {
-					var ok bool
-					rec.BadDebtAusd, ok = fp.AddU64(rec.BadDebtAusd, debtLeft)
-					if !ok {
+				if remColl > 0 && debtLeft > 0 {
+					rec.Config.Shutdown = true
+					rec.Config.MintPaused = true
+					rec.State.ShutdownAt = now
+					rec.State.ShutdownPriceUsd8 = pd.Price
+					var okD bool
+					rec.State.TotalPrincipalDebt, okD = fp.AddU64(rec.State.TotalPrincipalDebt, debtLeft)
+					if !okD {
 						panic(types.ErrOverflow)
 					}
+					redeemable := remColl
+					if pd.Price > 0 {
+						if parColl, okPar := math.AusdToCollateral(rec.State.TotalPrincipalDebt, pd.Price, rec.Config.CollateralDecimals, false); okPar && parColl < redeemable {
+							redeemable = parColl
+						}
+					}
+					if extra := remColl - redeemable; extra > 0 {
+						rec.State.TotalCollateral = fp.SatSubU64(rec.State.TotalCollateral, extra)
+						sendCollateral(cur, rec.Config, protocolReserveAddr, extra)
+					}
+					ratio := fp.U128Zero()
+					if redeemable > 0 && rec.State.TotalPrincipalDebt > 0 {
+						var okR bool
+						ratio, okR = fp.MulDivU128x64Floor(fp.U128From64(redeemable), fp.AccScale, rec.State.TotalPrincipalDebt)
+						if !okR {
+							panic(types.ErrOverflow)
+						}
+					}
+					rec.State.ShutdownRedeemableColl = redeemable
+					rec.State.ShutdownCollPerAusd = fp.U128String(ratio)
+					rec.State.ShutdownInitialSurplusPool = 0
+					rec.State.ShutdownTotalVaultSurplus = 0
+					rec.StreamedInterestRem = 0
+					chain.Emit(
+						"BranchAutoShutdownLayer3",
+						"branch_id", branchID,
+						"shutdown_price_usd8", strconv.FormatUint(pd.Price, 10),
+						"redeemable_coll", strconv.FormatUint(redeemable, 10),
+						"debt_ausd", strconv.FormatUint(rec.State.TotalPrincipalDebt, 10),
+					)
+					remColl = 0
 					debtLeft = 0
+				} else {
+					if remColl > 0 {
+						rec.State.TotalCollateral = fp.SatSubU64(rec.State.TotalCollateral, remColl)
+						sendCollateral(cur, rec.Config, protocolReserveAddr, remColl)
+						remColl = 0
+					}
+					extraCover := fp.MinU64(debtLeft, protocolReserveAusd)
+					if extraCover > 0 {
+						protocolReserveAusd -= extraCover
+						ausd.Burn(cross(cur), mustInt64(extraCover))
+						debtLeft -= extraCover
+					}
+					if debtLeft > 0 {
+						var ok bool
+						rec.BadDebtAusd, ok = fp.AddU64(rec.BadDebtAusd, debtLeft)
+						if !ok {
+							panic(types.ErrOverflow)
+						}
+						debtLeft = 0
+					}
 				}
 			}
 		}
@@ -217,6 +279,9 @@ func LiquidateBatchIDs(cur realm, branchID string, vaultIDs []uint64, packedObs 
 			"keeper_tip", strconv.FormatUint(keeperTip, 10),
 			"gas_reserve", strconv.FormatUint(gasReserve, 10),
 		)
+		if rec.Config.Shutdown {
+			break
+		}
 	}
 
 	if liquidated == 0 {
@@ -241,6 +306,11 @@ func Redeem(cur realm, branchID string, ausdAmount, maxFeeBps uint64, maxIterati
 	if rec.VaultCount == 0 || rec.State.TotalPrincipalDebt == 0 {
 		panic(types.ErrNothingToRedeem)
 	}
+	// H-03: Enforce minimum redemption floor (unless clearing entire remaining branch debt).
+	minRedeem := fp.MinU64(types.DefaultMinRedeemAusd, rec.Config.MinDebtAusd)
+	if ausdAmount < minRedeem && ausdAmount < rec.State.TotalPrincipalDebt {
+		panic(types.ErrInvalidAmount)
+	}
 	if maxIterations <= 0 {
 		maxIterations = defaultRedeemIters
 	}
@@ -250,6 +320,7 @@ func Redeem(cur realm, branchID string, ausdAmount, maxFeeBps uint64, maxIterati
 
 	pd := oracle_adapter.VerifyLatestOrNewer(cross(cur), rec.Config.OracleFeedID, packedObs, 0)
 	now := time.Now().Unix()
+	accrueBranchInterest(cur, rec, now)
 	caller := cur.Previous().Address()
 
 	// Collect candidate vault IDs in strict ascending (annualRateBps, vaultID) order.
@@ -293,6 +364,14 @@ func Redeem(cur realm, branchID string, ausdAmount, maxFeeBps uint64, maxIterati
 		if effDebt == 0 || effColl == 0 {
 			continue
 		}
+		// H-04: Skip underwater vaults (ICR < MCR); those belong to LiquidateBatch, never Redeem.
+		effVaultDebt, okEVD := fp.AddU64(effDebt, v.LiqGasReserveAusd)
+		if !okEVD {
+			panic(types.ErrOverflow)
+		}
+		if math.ICRBps(effColl, pd.Price, rec.Config.CollateralDecimals, effVaultDebt) < rec.Config.MCRBps {
+			continue
+		}
 		take := fp.MinU64(estRem, effDebt)
 		// Liquity MIN_NET_DEBT rule: partial redemptions must never leave dust (0 < debt < MinDebtAusd).
 		if take < effDebt && effDebt-take < rec.Config.MinDebtAusd {
@@ -327,14 +406,18 @@ func Redeem(cur realm, branchID string, ausdAmount, maxFeeBps uint64, maxIterati
 	if estRedeem == 0 {
 		panic(types.ErrNothingToRedeem)
 	}
-	preBase := math.UpdateBaseRateOnRedeem(
-		rec.State.RedeemBaseRateBps,
+	// H-03 / ECON-07: Track base rate at 1e18 scale and clamp to (MaxRedeemFeeBps - MinRedeemFeeBps).
+	maxBaseBps := fp.SatSubU64(rec.Config.MaxRedeemFeeBps, rec.Config.MinRedeemFeeBps)
+	maxBaseE18 := maxBaseBps * math.BpsToE18
+	preBaseE18 := math.UpdateBaseRateE18OnRedeem(
+		rec.State.RedeemBaseRateE18,
 		now-rec.State.LastRedeemTime,
 		rec.Config.RedeemBaseHalfLifeSec,
 		estRedeem,
 		branchDebtSnapshot,
+		maxBaseE18,
 	)
-	preFeeBps := math.RedeemFeeBps(preBase, rec.Config.MinRedeemFeeBps, rec.Config.MaxRedeemFeeBps)
+	preFeeBps := math.RedeemFeeBpsFromE18(preBaseE18, rec.Config.MinRedeemFeeBps, rec.Config.MaxRedeemFeeBps)
 	if preFeeBps > maxFeeBps {
 		panic(types.ErrMaxFeeExceeded)
 	}
@@ -354,6 +437,10 @@ func Redeem(cur realm, branchID string, ausdAmount, maxFeeBps uint64, maxIterati
 		v := raw.(*types.Vault)
 		settleVault(cur, rec, v, now)
 		if v.PrincipalDebt == 0 || v.Collateral == 0 {
+			continue
+		}
+		// H-04: Never redeem vaults below MCR (leaves collateral-stripped zombies in SortedVaultIndex).
+		if math.ICRBps(v.Collateral, pd.Price, rec.Config.CollateralDecimals, effectiveVaultDebt(v)) < rec.Config.MCRBps {
 			continue
 		}
 
@@ -408,8 +495,12 @@ func Redeem(cur realm, branchID string, ausdAmount, maxFeeBps uint64, maxIterati
 			if rec.VaultCount > 0 {
 				rec.VaultCount--
 			}
+			if rec.VaultCount == 0 {
+				rec.StreamedInterestRem = 0
+			}
 			if gasReserve > 0 {
 				totalGasReserveAusd = fp.SatSubU64(totalGasReserveAusd, gasReserve)
+				rec.TotalGasReserveAusd = fp.SatSubU64(rec.TotalGasReserveAusd, gasReserve)
 				ausd.Burn(cross(cur), mustInt64(gasReserve))
 			}
 			if ownerLeftover > 0 {
@@ -429,19 +520,22 @@ func Redeem(cur realm, branchID string, ausdAmount, maxFeeBps uint64, maxIterati
 		panic(types.ErrNothingToRedeem)
 	}
 
-	// Update exponential base rate (pure integer decay + bump) and enforce maxFeeBps.
+	// Update 1e18 exponential base rate (pure integer decay + bump) and enforce maxFeeBps.
 	dt := now - rec.State.LastRedeemTime
-	newBase := math.UpdateBaseRateOnRedeem(
-		rec.State.RedeemBaseRateBps,
+	newBaseE18 := math.UpdateBaseRateE18OnRedeem(
+		rec.State.RedeemBaseRateE18,
 		dt,
 		rec.Config.RedeemBaseHalfLifeSec,
 		totalRedeemed,
 		branchDebtSnapshot,
+		maxBaseE18,
 	)
-	feeBps := math.RedeemFeeBps(newBase, rec.Config.MinRedeemFeeBps, rec.Config.MaxRedeemFeeBps)
+	feeBps := math.RedeemFeeBpsFromE18(newBaseE18, rec.Config.MinRedeemFeeBps, rec.Config.MaxRedeemFeeBps)
 	if feeBps > maxFeeBps {
 		panic(types.ErrMaxFeeExceeded)
 	}
+	newBase := math.BaseRateE18ToBpsCeil(newBaseE18)
+	rec.State.RedeemBaseRateE18 = newBaseE18
 	rec.State.RedeemBaseRateBps = newBase
 	rec.State.LastRedeemTime = now
 
@@ -494,26 +588,35 @@ func TriggerBranchShutdown(cur realm, branchID string, packedObs string) {
 		}
 	}
 
+	now := time.Now().Unix()
 	var price uint64
 	if bridgeShutdownAllowed {
-		// Bridge circuit breaker tripped: allow shutdown even if oracle is stale/paused.
-		if pd, ok := oracle_adapter.LastGoodPrice(rec.Config.OracleFeedID); ok {
+		// M-03: Prefer fresh signed oracle observation if supplied and oracle is live; fall back to LastGoodPrice only when offline/SafeMode.
+		if packedObs != "" && !oracle_adapter.IsSafeMode(rec.Config.OracleFeedID) {
+			pd := oracle_adapter.VerifyLatestOrNewer(cross(cur), rec.Config.OracleFeedID, packedObs, 0)
+			price = pd.Price
+		} else if pd, ok := oracle_adapter.LastGoodPrice(rec.Config.OracleFeedID); ok {
 			price = pd.Price
 		}
 	} else {
 		pd := oracle_adapter.VerifyLatestOrNewer(cross(cur), rec.Config.OracleFeedID, packedObs, 0)
 		price = pd.Price
-		if rec.State.TotalPrincipalDebt == 0 {
+		effDebt := branchEffectiveDebt(rec)
+		if effDebt == 0 {
 			panic(types.ErrInvalidConfig)
 		}
-		tcr := math.TCRBps(rec.State.TotalCollateral, price, rec.Config.CollateralDecimals, rec.State.TotalPrincipalDebt)
+		tcr := math.TCRBps(rec.State.TotalCollateral, price, rec.Config.CollateralDecimals, effDebt)
 		if tcr >= rec.Config.SCRBps {
 			panic(types.ErrBelowMCR) // branch is still solvent above SCR
 		}
 	}
 
+	// ECON-06: Settle continuous branch-level interest up to ShutdownAt before locking ShutdownRedeemableColl.
+	accrueBranchInterest(cur, rec, now)
+
 	rec.Config.Shutdown = true
 	rec.Config.MintPaused = true
+	rec.State.ShutdownAt = now
 	rec.State.ShutdownPriceUsd8 = price
 
 	var ratio = fp.U128Zero()
@@ -533,6 +636,36 @@ func TriggerBranchShutdown(cur realm, branchID string, packedObs string) {
 	}
 	rec.State.ShutdownRedeemableColl = redeemableColl
 	rec.State.ShutdownCollPerAusd = fp.U128String(ratio)
+
+	// M-03: Snapshot total positive vault surpluses so ClaimShutdownSurplus pays pro-rata instead of FCFS.
+	surplusPool := fp.SatSubU64(rec.State.TotalCollateral, redeemableColl)
+	var sumVaultSurplus uint64
+	if price > 0 && surplusPool > 0 {
+		rec.SortedVaultIndex.Iterate("", "", func(_ string, val any) bool {
+			raw := vaults.Get(vaultKey(val.(uint64)))
+			if raw == nil {
+				return false
+			}
+			vt := raw.(*types.Vault)
+			snapC := fp.MustParseU128(vt.RedistCollSnapshot)
+			snapD := fp.MustParseU128(vt.RedistDebtSnapshot)
+			pC, pD, err := math.PendingRedist(vt.PrincipalDebt, rec.Redist, snapC, snapD)
+			if err != nil {
+				return false
+			}
+			vC, ok1 := fp.AddU64(vt.Collateral, pC)
+			vD, ok2 := math.VaultTotalDebt(vt.PrincipalDebt, pD, vt.AnnualRateBps, vt.LastInterestTime, now)
+			if !ok1 || !ok2 {
+				return false
+			}
+			if needed, okN := math.AusdToCollateral(vD, price, rec.Config.CollateralDecimals, true); okN {
+				sumVaultSurplus, _ = fp.AddU64(sumVaultSurplus, fp.SatSubU64(vC, needed))
+			}
+			return false
+		})
+	}
+	rec.State.ShutdownInitialSurplusPool = surplusPool
+	rec.State.ShutdownTotalVaultSurplus = sumVaultSurplus
 
 	chain.Emit(
 		"BranchShutdownTriggered",
@@ -623,7 +756,11 @@ func ClaimShutdownSurplus(cur realm, vaultID uint64) uint64 {
 	if !ok {
 		panic(types.ErrOverflow)
 	}
-	vDebt, ok := fp.AddU64(v.PrincipalDebt, pDebt)
+	nowRef := rec.State.ShutdownAt
+	if nowRef <= 0 {
+		nowRef = v.LastInterestTime
+	}
+	vDebt, ok := math.VaultTotalDebt(v.PrincipalDebt, pDebt, v.AnnualRateBps, v.LastInterestTime, nowRef)
 	if !ok {
 		panic(types.ErrOverflow)
 	}
@@ -638,11 +775,18 @@ func ClaimShutdownSurplus(cur realm, vaultID uint64) uint64 {
 	}
 	availSurplus := fp.SatSubU64(rec.State.TotalCollateral, rec.State.ShutdownRedeemableColl)
 	payout := fp.MinU64(vaultSurplus, availSurplus)
+	// M-03: Pay pro-rata if underwater vaults reduced the remaining surplus pool below sum(vaultSurplus).
+	if vaultSurplus > 0 && rec.State.ShutdownTotalVaultSurplus > rec.State.ShutdownInitialSurplusPool && rec.State.ShutdownTotalVaultSurplus > 0 {
+		if proRata, okP := fp.MulDiv64Floor(vaultSurplus, rec.State.ShutdownInitialSurplusPool, rec.State.ShutdownTotalVaultSurplus); okP {
+			payout = fp.MinU64(proRata, availSurplus)
+		}
+	}
 
 	gasReserve := v.LiqGasReserveAusd
 	removeVaultRecords(rec, v)
 	if gasReserve > 0 {
 		totalGasReserveAusd = fp.SatSubU64(totalGasReserveAusd, gasReserve)
+		rec.TotalGasReserveAusd = fp.SatSubU64(rec.TotalGasReserveAusd, gasReserve)
 		ausd.Burn(cross(cur), mustInt64(gasReserve))
 	}
 	if payout > 0 {

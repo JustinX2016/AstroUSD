@@ -32,12 +32,18 @@ func TestICRAndInterestExamples(t *testing.T) {
 		t.Fatal("negative dt must accrue nothing")
 	}
 	// 7-day cooldown fee: 10,000 aUSD at 4.5% -> ceil(1e10*450*604800/(1e4*31536000)).
-	fee, ok := RateChangeFeeAusd(10_000_000_000, 450, 1_000, 1_000+86_400, 604_800)
+	fee, ok := RateChangeFeeAusd(10_000_000_000, 400, 450, 1_000, 1_000+86_400, 604_800)
 	_, wantC := floorCeilBig(mulBig(10_000_000_000, 450, 604_800), mulBig(BpsScale, SecPerYear))
 	if !ok || bu(fee).Cmp(wantC) != 0 {
 		t.Fatalf("rate fee %d want %s", fee, wantC)
 	}
-	if fee, _ := RateChangeFeeAusd(10_000_000_000, 450, 1_000, 1_000+604_800, 604_800); fee != 0 {
+	// ECON-05: jumping down 2000 -> 50 inside cooldown still charges on max(2000, 50) = 2000 bps.
+	downFee, okD := RateChangeFeeAusd(10_000_000_000, 2000, 50, 1_000, 1_000+86_400, 604_800)
+	_, wantDown := floorCeilBig(mulBig(10_000_000_000, 2000, 604_800), mulBig(BpsScale, SecPerYear))
+	if !okD || bu(downFee).Cmp(wantDown) != 0 {
+		t.Fatalf("down-jump rate fee %d want %s", downFee, wantDown)
+	}
+	if fee, _ := RateChangeFeeAusd(10_000_000_000, 400, 450, 1_000, 1_000+604_800, 604_800); fee != 0 {
 		t.Fatal("no fee after cooldown")
 	}
 	sp, res, eco := SplitInterest(1_000_001)
@@ -170,10 +176,10 @@ func FuzzAccruedInterest(f *testing.F) {
 }
 
 func FuzzRateChangeFee(f *testing.F) {
-	f.Add(uint64(10_000_000_000), uint64(450), int64(0), int64(86_400), int64(604_800))
-	f.Add(MaxUint64, MaxUint64, int64(0), int64(0), int64(1_209_600))
-	f.Fuzz(func(t *testing.T, debt, rate uint64, last, now, cooldown int64) {
-		got, ok := RateChangeFeeAusd(debt, rate, last, now, cooldown)
+	f.Add(uint64(10_000_000_000), uint64(300), uint64(450), int64(0), int64(86_400), int64(604_800))
+	f.Add(MaxUint64, MaxUint64, uint64(100), int64(0), int64(0), int64(1_209_600))
+	f.Fuzz(func(t *testing.T, debt, oldRate, newRate uint64, last, now, cooldown int64) {
+		got, ok := RateChangeFeeAusd(debt, oldRate, newRate, last, now, cooldown)
 		inCooldown := cooldown > 0 && now-last < cooldown
 		if !inCooldown {
 			if !ok || got != 0 {
@@ -181,7 +187,8 @@ func FuzzRateChangeFee(f *testing.F) {
 			}
 			return
 		}
-		_, ce := floorCeilBig(mulBig(debt, rate, uint64(cooldown)), mulBig(BpsScale, SecPerYear))
+		effRate := MaxU64(oldRate, newRate)
+		_, ce := floorCeilBig(mulBig(debt, effRate, uint64(cooldown)), mulBig(BpsScale, SecPerYear))
 		if ce.Cmp(maxU64Big) > 0 {
 			if ok {
 				t.Fatal("fee overflow undetected")

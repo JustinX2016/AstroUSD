@@ -17,6 +17,10 @@ test("validatePriceBundle enforces quorum, payload, decimals==8 and freshness", 
   assert.throws(() => validatePriceBundle(bundle({ packed_observations: "" }), { nowUnixSec: NOW }), /packed/);
   assert.throws(() => validatePriceBundle(bundle({ decimals: 6 }), { nowUnixSec: NOW }), /decimals/);
   assert.throws(() => validatePriceBundle(bundle({ median_timestamp: NOW - 120 }), { nowUnixSec: NOW }), /stale/);
+  assert.throws(() => validatePriceBundle(bundle({ median_timestamp: NOW + 60 }), { nowUnixSec: NOW }), /future/);
+  assert.throws(() => validatePriceBundle(bundle({ median_price: 0 }), { nowUnixSec: NOW }), /median_price/);
+  assert.throws(() => validatePriceBundle(bundle({ median_timestamp: 0 }), { nowUnixSec: NOW }), /median_timestamp/);
+  assert.throws(() => validatePriceBundle(bundle({ feed_id: "ETH/USD" }), { nowUnixSec: NOW }, "GNOT/USD"), /feed_id mismatch/);
   validatePriceBundle(bundle({ median_timestamp: NOW - 120 }), { nowUnixSec: NOW, maxAgeSec: 0 });
 });
 

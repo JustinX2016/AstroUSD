@@ -247,6 +247,7 @@ export interface SPPoolView {
   totalCollateralHeld: bigint;
   totalYieldReserve: bigint;
   minDepositAusd: bigint;
+  withdrawCooldownSec?: number;
   /** Trailing annualised yield from borrower interest share (bps). */
   interestAprBps: number;
   /** Trailing annualised yield from liquidation discount (bps). */
@@ -263,6 +264,7 @@ export interface SPPositionView {
   epoch: bigint;
   scale: bigint;
   updatedAt: number;
+  lastDepositTime?: number;
 }
 
 // ---------- psm ----------
@@ -286,6 +288,8 @@ export interface PSMAssetView {
 export interface PSMState {
   paused: boolean;
   totalMintedAusd: bigint;
+  effectiveSupplyAusd?: bigint;
+  supplyRefWindowSec?: number;
   assets: PSMAssetView[];
 }
 

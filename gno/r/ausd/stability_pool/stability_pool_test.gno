@@ -169,39 +169,30 @@ func TestStabilityPoolComprehensive(cur realm, t *testing.T) {
 	}
 	checkInv(t, "after UGNOT partial offset & yield")
 
-	// ---- 5. Alice calls ClaimGains (principal stays, receives 250 GNOT + 50 aUSD)
+	// ---- 5. M-01 Anti-JIT: Alice calling ClaimGains with collGain > 0 inside 1h cooldown MUST panic!
 	ro := banker.NewReadonlyBanker()
-	aliceAusdPre := ausd.BalanceOf(alice)
-	aliceGnotPre := ro.GetCoins(alice).AmountOf("ugnot")
 	setCtx(alice, now+10)
-	ClaimGains(cross(cur), "UGNOT")
-	if ausd.BalanceOf(alice)-aliceAusdPre != 50_000_000 {
-		t.Fatalf("alice yield payout mismatch")
-	}
-	if ro.GetCoins(alice).AmountOf("ugnot")-aliceGnotPre != 250_000_000 {
-		t.Fatalf("alice ugnot payout mismatch")
-	}
+	mustPanic(t, "alice ClaimGains blocked inside 1h cooldown", types.ErrWithdrawCooldown, func() {
+		ClaimGains(cross(cur), "UGNOT")
+	})
 	aPos = GetDepositorPosition("UGNOT", alice)
-	if aPos.CompoundedAusd != 500_000_000 || aPos.CollateralGain != 0 || aPos.YieldGainAusd != 0 {
-		t.Fatalf("alice post-claim pos %+v", aPos)
+	if aPos.CompoundedAusd != 500_000_000 || aPos.CollateralGain != 250_000_000 || aPos.YieldGainAusd != 50_000_000 {
+		t.Fatalf("alice pos %+v", aPos)
 	}
-	checkInv(t, "after alice ClaimGains")
 
-	// ---- 6. Bob calls CompoundYield (50 aUSD yield folded into principal -> 550 aUSD, receives 250 GNOT)
+	// ---- 6. M-01 Anti-JIT: Bob CompoundYield & top-up Deposit with collGain > 0 blocked inside 1h cooldown
 	bobGnotPre := ro.GetCoins(bob).AmountOf("ugnot")
 	setCtx(bob, now+20)
-	CompoundYield(cross(cur), "UGNOT")
-	if ro.GetCoins(bob).AmountOf("ugnot")-bobGnotPre != 250_000_000 {
-		t.Fatalf("bob ugnot payout mismatch")
-	}
-	bPos = GetDepositorPosition("UGNOT", bob)
-	if bPos.CompoundedAusd != 550_000_000 || bPos.CollateralGain != 0 || bPos.YieldGainAusd != 0 {
-		t.Fatalf("bob post-compound pos %+v", bPos)
-	}
-	if GetTotalDeposits("UGNOT") != 1_050_000_000 {
-		t.Fatalf("UGNOT TD %d", GetTotalDeposits("UGNOT"))
-	}
-	checkInv(t, "after bob CompoundYield")
+	mustPanic(t, "bob CompoundYield blocked inside 1h cooldown", types.ErrWithdrawCooldown, func() {
+		CompoundYield(cross(cur), "UGNOT")
+	})
+	mustPanic(t, "bob Deposit top-up with collGain blocked inside 1h cooldown", types.ErrWithdrawCooldown, func() {
+		Deposit(cross(cur), "UGNOT", 10_000_000)
+	})
+	// Alice is also blocked inside cooldown at now+30; emergency exit bypass tested below uses paused=true.
+	// Move step 7's Alice checks against pre-compound UGNOT TD (500 Alice + 500 Bob = 1000) OR run pause check first,
+	// wait: Alice paused withdraw leaves 400 + Bob 500 = 900 TD before Bob compounds!
+	// Even cleaner: assert CompoundYield/Deposit blocked for Bob at now+20, run step 7 pause tests, then Bob compounds at now+3600!
 
 	// ---- 7. Anti-JIT cooldown + Pause check: Withdraw inside 1h cooldown MUST panic ErrWithdrawCooldown,
 	// unless paused (emergency exit bypass!) or cooldown elapsed; ClaimGains & CompoundYield never reset cooldown!
@@ -230,8 +221,13 @@ func TestStabilityPoolComprehensive(cur realm, t *testing.T) {
 	mustPanic(t, "withdraw leaving dust below min", types.ErrBelowMinDeposit, func() {
 		Withdraw(cross(cur), "UGNOT", 495_000_000)
 	})
-	// Partial withdraw works EVEN WHILE PAUSED (emergency exit bypass)
+	// Partial withdraw works EVEN WHILE PAUSED (emergency exit bypass, paying 100 aUSD + 50 yield + 250 GNOT!)
+	aliceAusdPre := ausd.BalanceOf(alice)
+	aliceGnotPre := ro.GetCoins(alice).AmountOf("ugnot")
 	Withdraw(cross(cur), "UGNOT", 100_000_000)
+	if ausd.BalanceOf(alice)-aliceAusdPre != 150_000_000 || ro.GetCoins(alice).AmountOf("ugnot")-aliceGnotPre != 250_000_000 {
+		t.Fatalf("alice paused withdraw gains mismatch")
+	}
 	if GetDepositorPosition("UGNOT", alice).CompoundedAusd != 400_000_000 {
 		t.Fatalf("alice post-withdraw comp")
 	}
@@ -244,6 +240,21 @@ func TestStabilityPoolComprehensive(cur realm, t *testing.T) {
 	mustPanic(t, "withdraw still blocked at t0+3599", types.ErrWithdrawCooldown, func() {
 		Withdraw(cross(cur), "UGNOT", 50_000_000)
 	})
+
+	// Once 1h cooldown elapses (now+3600), Bob compounds his 50 aUSD yield into 550 aUSD and receives 250 GNOT!
+	setCtx(bob, now+3600)
+	CompoundYield(cross(cur), "UGNOT")
+	if ro.GetCoins(bob).AmountOf("ugnot")-bobGnotPre != 250_000_000 {
+		t.Fatalf("bob ugnot payout mismatch")
+	}
+	bPos = GetDepositorPosition("UGNOT", bob)
+	if bPos.CompoundedAusd != 550_000_000 || bPos.CollateralGain != 0 || bPos.YieldGainAusd != 0 {
+		t.Fatalf("bob post-compound pos %+v", bPos)
+	}
+	if GetTotalDeposits("UGNOT") != 950_000_000 {
+		t.Fatalf("UGNOT TD %d", GetTotalDeposits("UGNOT"))
+	}
+	checkInv(t, "after bob CompoundYield")
 
 	// ---- 8. Full Epoch Depletion on UGNOT + prior-epoch gain safety across Epoch 1 activity!
 	// UGNOT TD is 950 aUSD (Alice 400, Bob 550). Deplete 100% with 190 GNOT collateral.
@@ -325,6 +336,27 @@ func TestStabilityPoolComprehensive(cur realm, t *testing.T) {
 		t.Fatalf("WETH TD not 0 after exit")
 	}
 	checkInv(t, "after WETH multi-scale exit & sweep")
+
+	// ---- 9b. M-01 Regression: Full-depletion JIT Deposit -> OffsetDebt (comp==0, collGain>0) -> ClaimGains/Withdraw(0) blocked for 1h
+	setCtx(charlie, now+7280)
+	Deposit(cross(cur), "UGNOT", 100_000_000)
+	setCtx(engine, now+7280)
+	testing.IssueCoins(spAddr, chain.Coins{{Denom: "ugnot", Amount: 50_000_000}})
+	OffsetDebt(cross(cur), "UGNOT", 100_000_000, 50_000_000)
+	setCtx(charlie, now+7280)
+	mustPanic(t, "same-block depleted ClaimGains blocked by M-01 cooldown", types.ErrWithdrawCooldown, func() {
+		ClaimGains(cross(cur), "UGNOT")
+	})
+	mustPanic(t, "same-block depleted Withdraw(0) blocked by M-01 cooldown", types.ErrWithdrawCooldown, func() {
+		Withdraw(cross(cur), "UGNOT", 0)
+	})
+	charlieGnotPre := ro.GetCoins(charlie).AmountOf("ugnot")
+	setCtx(charlie, now+7280+3600)
+	ClaimGains(cross(cur), "UGNOT")
+	if ro.GetCoins(charlie).AmountOf("ugnot")-charlieGnotPre != 50_000_000 {
+		t.Fatalf("charlie depleted ClaimGains after cooldown mismatch")
+	}
+	checkInv(t, "after M-01 depleted ClaimGains cooldown check")
 
 	// ---- 10. JSON exports & GnoWeb Render
 	pJSON := ExportPoolJSON("UGNOT")

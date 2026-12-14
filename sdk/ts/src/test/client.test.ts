@@ -44,20 +44,20 @@ test("network presets: onyx-1 namespace, live oracle_v2/por_v2, r/ausd/* realms"
   assert.equal(ONYX_PRESET.namespace, ONYX_NAMESPACE);
   assert.equal(ONYX_PRESET.oracleRealm, `gno.land/r/${ONYX_NAMESPACE}/astrooracle/oracle_v2`);
   assert.equal(ONYX_PRESET.porRealm, `gno.land/r/${ONYX_NAMESPACE}/astrooracle/por_v2`);
-  assert.equal(ONYX_PRESET.realms.cdpEngine, `gno.land/r/${ONYX_NAMESPACE}/ausd/cdp_engine`);
-  assert.equal(ONYX_PRESET.realms.stabilityPool, `gno.land/r/${ONYX_NAMESPACE}/ausd/stability_pool`);
-  assert.equal(ONYX_PRESET.realms.psm, `gno.land/r/${ONYX_NAMESPACE}/ausd/psm`);
-  assert.equal(ONYX_PRESET.realms.ausd, `gno.land/r/${ONYX_NAMESPACE}/ausd/ausd`);
-  assert.equal(ONYX_PRESET.realms.porGuard, `gno.land/r/${ONYX_NAMESPACE}/ausd/por_guard`);
-  assert.equal(ONYX_PRESET.realms.mockWeth, `gno.land/r/${ONYX_NAMESPACE}/ausd/mock_bridged/mock_weth`);
-  assert.equal(ONYX_PRESET.realms.mockIbcUsdc, `gno.land/r/${ONYX_NAMESPACE}/ausd/mock_bridged/mock_ibcusdc`);
+  assert.equal(ONYX_PRESET.realms.cdpEngine, `gno.land/r/${ONYX_NAMESPACE}/ausd_v2/cdp_engine`);
+  assert.equal(ONYX_PRESET.realms.stabilityPool, `gno.land/r/${ONYX_NAMESPACE}/ausd_v2/stability_pool`);
+  assert.equal(ONYX_PRESET.realms.psm, `gno.land/r/${ONYX_NAMESPACE}/ausd_v2/psm`);
+  assert.equal(ONYX_PRESET.realms.ausd, `gno.land/r/${ONYX_NAMESPACE}/ausd_v2/ausd`);
+  assert.equal(ONYX_PRESET.realms.porGuard, `gno.land/r/${ONYX_NAMESPACE}/ausd_v2/por_guard`);
+  assert.equal(ONYX_PRESET.realms.mockWeth, `gno.land/r/${ONYX_NAMESPACE}/ausd_v2/mock_bridged/mock_weth`);
+  assert.equal(ONYX_PRESET.realms.mockIbcUsdc, `gno.land/r/${ONYX_NAMESPACE}/ausd_v2/mock_bridged/mock_ibcusdc`);
   assert.equal(ONYX_PRESET.aggregatorUrl, "https://www.astroteam.site/api/pull");
 
   assert.equal(MAINNET_PRESET.chainId, "gnoland-1");
   assert.equal(MAINNET_PRESET.porRealm, "gno.land/r/nym-astro000/astrooracle/por_v2");
   assert.equal(MAINNET_PRESET.realms.cdpEngine, "gno.land/r/nym-astro000/ausd/cdp_engine");
   assert.equal(MAINNET_PRESET.realms.mockWeth, undefined);
-  assert.equal(MAINNET_PRESET.branches[1]!.collateralDecimals, 18);
+  assert.equal(MAINNET_PRESET.branches[1]!.collateralDecimals, 8);
 
   assert.equal(GNODEV_PRESET.chainId, "dev");
   assert.equal(GNODEV_PRESET.oracleRealm, "gno.land/r/astrooracle/oracle_v2");
@@ -119,13 +119,13 @@ test("qeval decoders: cdp_engine / stability_pool / psm / ausd / por_guard / por
     [`${c.psm}.CheckInvariants()`]: '(&errors.errorString{s:"psm custody mismatch"} *errors.errorString)',
     [`${c.stabilityPool}.ExportPoolJSON("ugnot")`]: goString(
       '{"branch_id":"ugnot","total_deposits":800000000000,"p":"1000000000000000000","epoch":0,"scale":1,' +
-        '"total_collateral_held":0,"total_yield_reserve":5,"min_deposit_ausd":10000000,"interest_apr_bps":910,"liquidation_apr_bps":240}'
+        '"total_collateral_held":0,"total_yield_reserve":5,"min_deposit_ausd":10000000,"withdraw_cooldown_sec":3600,"interest_apr_bps":910,"liquidation_apr_bps":240}'
     ),
     [`${c.stabilityPool}.GetDepositorPositionJSON("ugnot", "${USER}")`]: goString(
-      '{"branch_id":"ugnot","depositor":"' + USER + '","initial_ausd":100,"compounded_ausd":98,"collateral_gain":3,"yield_gain_ausd":1,"epoch":0,"scale":0,"updated_at":9}'
+      '{"branch_id":"ugnot","depositor":"' + USER + '","initial_ausd":100,"compounded_ausd":98,"collateral_gain":3,"yield_gain_ausd":1,"epoch":0,"scale":0,"updated_at":9,"last_deposit_time":5}'
     ),
     [`${c.psm}.ExportPSMJSON()`]: goString(
-      '{"paused":false,"total_minted_ausd":42,"assets":[{"asset_id":"ibcUSDC","token_decimals":6,"oracle_feed_id":"USDC/USD",' +
+      '{"paused":false,"total_minted_ausd":42,"effective_supply_ausd":2400000000000,"supply_ref_window_sec":86400,"assets":[{"asset_id":"ibcUSDC","token_decimals":6,"oracle_feed_id":"USDC/USD",' +
         '"por_reserve_id":"IBCUSDC_BRIDGE","min_feed_usd8":98500000,"fee_in_bps":10,"fee_out_bps":10,"hard_cap_ausd":250000000000,' +
         '"max_supply_bps":2500,"paused_in":false,"paused_out":false,"minted_ausd":42,"custody_balance":42}]}'
     ),
@@ -162,11 +162,15 @@ test("qeval decoders: cdp_engine / stability_pool / psm / ausd / por_guard / por
   const pool = await client.getSPPool("ugnot");
   assert.equal(pool.totalDeposits, 800_000_000_000n);
   assert.equal(pool.scale, 1n);
+  assert.equal(pool.withdrawCooldownSec, 3600);
   const pos = await client.getSPPosition("ugnot", USER);
   assert.equal(pos.compoundedAusd, 98n);
+  assert.equal(pos.lastDepositTime, 5);
 
   const psm = await client.getPSMState();
   assert.equal(psm.assets[0]!.minFeedUsd8, 98_500_000n);
+  assert.equal(psm.effectiveSupplyAusd, 2_400_000_000_000n);
+  assert.equal(psm.supplyRefWindowSec, 86400);
   assert.equal(await client.totalSupply(), 2_500_000_000_000n);
   assert.equal(await client.balanceOf(USER), 1234n);
   assert.deepEqual(await client.getTokenState(), {
@@ -330,6 +334,14 @@ test("executeManifest verifies chain/account then signs in ONE DoContract popup"
   assert.deepEqual(await executeManifest(adena, m, { expectedChainId: "onyx-1", expectedCaller: USER }), { hash: "ABC" });
   assert.equal(doContractCalls, 1);
   await assert.rejects(() => executeManifest(adena, m, { expectedChainId: "gnoland-1" }), /targets "gnoland-1"/);
+  const emptyChain: AdenaProvider = {
+    ...adena,
+    GetAccount: async () => ({
+      code: 0, status: "success", type: "", message: "",
+      data: { address: USER, coins: "", chainId: "", accountNumber: "1", sequence: "1", status: "ACTIVE" },
+    }),
+  };
+  await assert.rejects(() => executeManifest(emptyChain, m, { expectedChainId: "onyx-1" }), /targets "onyx-1"/);
   const rejecting: AdenaProvider = {
     ...adena,
     DoContract: async () => ({ code: 4000, status: "failure", type: "", message: "User rejected", data: {} }),

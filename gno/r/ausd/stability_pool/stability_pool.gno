@@ -57,6 +57,12 @@ type BranchSPState struct {
 	CreatedAt              int64
 }
 
+// InterestSyncer is registered by cdp_engine so SP deposits/exits settle
+// continuous branch-level borrow interest before P/B snapshots are taken (ECON-06).
+type InterestSyncer interface {
+	SyncBranchInterest(cur realm, branchID string) uint64
+}
+
 var (
 	selfAddr            address
 	admin               address
@@ -65,6 +71,8 @@ var (
 	engineAddr          address
 	protocolReserveAddr address
 	paused              bool
+	interestSyncer      InterestSyncer
+	syncingInterest     bool
 
 	pools    avl.Tree // branchID -> *BranchSPState
 	deposits avl.Tree // branchID + ":" + user.String() -> *types.SPDeposit
@@ -115,6 +123,18 @@ func mustGetPool(branchID string) *BranchSPState {
 		panic(types.ErrPoolNotFound)
 	}
 	return v.(*BranchSPState)
+}
+
+func syncBranchInterest(cur realm, pool *BranchSPState) {
+	if interestSyncer == nil || syncingInterest {
+		return
+	}
+	syncingInterest = true
+	defer func() { syncingInterest = false }()
+	spShare := interestSyncer.SyncBranchInterest(cross(cur), pool.BranchID)
+	if spShare > 0 {
+		applyDistributedInterest(cur, pool, spShare)
+	}
 }
 
 func depositKey(branchID string, user address) string {
@@ -386,6 +406,17 @@ func SetEngineAddress(cur realm, addr address) {
 	chain.Emit("SPEngineAddressSet", "engine", addr.String())
 }
 
+// SetInterestSyncer registers the cdp_engine continuous interest sync hook (engine-only).
+func SetInterestSyncer(cur realm, s InterestSyncer) {
+	assertEngine(cur)
+	interestSyncer = s
+}
+
+// HasInterestSyncer reports whether an InterestSyncer is registered.
+func HasInterestSyncer() bool {
+	return interestSyncer != nil
+}
+
 // SetProtocolReserve configures the address receiving empty-pool yield and dust.
 func SetProtocolReserve(cur realm, addr address) {
 	assertAdmin(cur)
@@ -490,9 +521,14 @@ func Deposit(cur realm, branchID string, amount uint64) {
 	if !caller.IsValid() {
 		panic(types.ErrInvalidAddress)
 	}
+	syncBranchInterest(cur, pool)
 
 	existing := getDeposit(branchID, caller)
 	comp, collGain, yieldGain := calcPosition(pool, existing)
+	now := time.Now().Unix()
+	if existing != nil && !paused && collGain > 0 && pool.WithdrawCooldownSec > 0 && now-existing.LastDepositTime < pool.WithdrawCooldownSec {
+		panic(types.ErrWithdrawCooldown)
+	}
 
 	newInitial, ok := fp.AddU64(comp, amount)
 	if !ok || newInitial > maxInt64 {
@@ -537,7 +573,6 @@ func Deposit(cur realm, branchID string, amount uint64) {
 		pool.CurrentEpochDepositors++
 	}
 
-	now := time.Now().Unix()
 	saveDepositSnapshot(pool, caller, newInitial, now, now)
 
 	// Settle prior gains to depositor.
@@ -569,6 +604,7 @@ func Withdraw(cur realm, branchID string, amount uint64) {
 	if existing == nil || existing.InitialAusd == 0 {
 		panic(types.ErrNoDeposit)
 	}
+	syncBranchInterest(cur, pool)
 
 	comp, collGain, yieldGain := calcPosition(pool, existing)
 	actualWithdraw := fp.MinU64(amount, comp)
@@ -576,7 +612,7 @@ func Withdraw(cur realm, branchID string, amount uint64) {
 		panic(types.ErrInvalidAmount)
 	}
 	now := time.Now().Unix()
-	if !paused && actualWithdraw > 0 && pool.WithdrawCooldownSec > 0 && now-existing.LastDepositTime < pool.WithdrawCooldownSec {
+	if !paused && (actualWithdraw > 0 || collGain > 0) && pool.WithdrawCooldownSec > 0 && now-existing.LastDepositTime < pool.WithdrawCooldownSec {
 		panic(types.ErrWithdrawCooldown)
 	}
 	remaining := comp - actualWithdraw
@@ -645,8 +681,13 @@ func ClaimGains(cur realm, branchID string) {
 	if existing == nil || existing.InitialAusd == 0 {
 		panic(types.ErrNoDeposit)
 	}
+	syncBranchInterest(cur, pool)
 
 	comp, collGain, yieldGain := calcPosition(pool, existing)
+	now := time.Now().Unix()
+	if !paused && collGain > 0 && pool.WithdrawCooldownSec > 0 && now-existing.LastDepositTime < pool.WithdrawCooldownSec {
+		panic(types.ErrWithdrawCooldown)
+	}
 
 	if collGain > 0 {
 		pool.TotalCollateralHeld -= collGain
@@ -664,7 +705,7 @@ func ClaimGains(cur realm, branchID string) {
 			pool.CurrentEpochDepositors--
 		}
 	} else {
-		saveDepositSnapshot(pool, caller, comp, time.Now().Unix(), existing.LastDepositTime)
+		saveDepositSnapshot(pool, caller, comp, now, existing.LastDepositTime)
 	}
 
 	if yieldGain > 0 {
@@ -700,10 +741,15 @@ func CompoundYield(cur realm, branchID string) {
 	if existing == nil || existing.InitialAusd == 0 {
 		panic(types.ErrNoDeposit)
 	}
+	syncBranchInterest(cur, pool)
 
 	comp, collGain, yieldGain := calcPosition(pool, existing)
 	if yieldGain == 0 && collGain == 0 {
 		panic(types.ErrInvalidAmount)
+	}
+	now := time.Now().Unix()
+	if !paused && collGain > 0 && pool.WithdrawCooldownSec > 0 && now-existing.LastDepositTime < pool.WithdrawCooldownSec {
+		panic(types.ErrWithdrawCooldown)
 	}
 
 	newInitial, ok := fp.AddU64(comp, yieldGain)
@@ -863,7 +909,11 @@ func OffsetDebt(cur realm, branchID string, debtToOffset, collToAdd uint64) uint
 // forwarded immediately to protocolReserveAddr.
 func DistributeInterest(cur realm, branchID string, yieldAusd uint64) {
 	assertEngine(cur)
-	pool := mustGetPool(branchID)
+	applyDistributedInterest(cur, mustGetPool(branchID), yieldAusd)
+}
+
+func applyDistributedInterest(cur realm, pool *BranchSPState, yieldAusd uint64) {
+	branchID := pool.BranchID
 	if yieldAusd == 0 {
 		return
 	}

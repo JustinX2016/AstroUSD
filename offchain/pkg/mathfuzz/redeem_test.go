@@ -57,6 +57,20 @@ func TestDecayBaseRateExamples(t *testing.T) {
 	if amt, _ := RedemptionFeeAusd(1_000_001, 50); amt != 5_001 {
 		t.Fatalf("fee amount ceil = %d", amt)
 	}
+	// H-03 / ECON-07: E18 precision & capped base rate (6h half-life = 21600s, maxBase = 450 bps = 450 * 1e14)
+	incDust := BaseRateIncreaseE18(10_000, 1_000_000_000_000) // $0.01 vs $1M branch
+	if incDust >= BpsToE18 {
+		t.Fatalf("dust incE18 inflated to >=1 bps: %d", incDust)
+	}
+	maxBaseE18 := 450 * BpsToE18
+	capped := UpdateBaseRateE18OnRedeem(0, 0, 21_600, 500_000_000_000, 1_000_000_000_000, maxBaseE18)
+	if capped != maxBaseE18 || BaseRateE18ToBpsCeil(capped) != 450 {
+		t.Fatalf("expected baseE18 clamped at 450 bps, got %d (%d bps)", capped, BaseRateE18ToBpsCeil(capped))
+	}
+	decayed6h := UpdateBaseRateE18OnRedeem(capped, 21_600, 21_600, 0, 1_000_000_000_000, maxBaseE18)
+	if BaseRateE18ToBpsCeil(decayed6h) != 225 || RedemptionFeeBpsFromE18(50, 500, decayed6h) != 275 {
+		t.Fatalf("expected 6h decay to 225 bps (275 total fee), got %d bps", BaseRateE18ToBpsCeil(decayed6h))
+	}
 }
 
 func FuzzBaseRateDecay(f *testing.F) {

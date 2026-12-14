@@ -23,21 +23,21 @@ func TestDefaultConfigsValidate(t *testing.T) {
 	if err := u.Validate(); err != nil {
 		t.Fatalf("ugnot default: %v", err)
 	}
-	if u.MCRBps != 15000 || u.CCRBps != 18000 || u.SCRBps != 11500 || u.RateCooldownSec != 604800 || u.RedeemBaseHalfLifeSec != 43200 {
+	if u.MCRBps != 15000 || u.CCRBps != 18000 || u.SCRBps != 11500 || u.RateCooldownSec != 604800 || u.RedeemBaseHalfLifeSec != 21600 {
 		t.Fatalf("ugnot params drift from RISK_AND_TOKENOMICS")
 	}
 	w := DefaultWethBranchConfig("gno.land/r/ausd/mock_bridged.wETH", 18)
 	if err := w.Validate(); err != nil {
 		t.Fatalf("weth default: %v", err)
 	}
-	if w.MCRBps != 12500 || w.CCRBps != 15000 || w.SCRBps != 11000 || w.LiqSPBonusBps != 450 || w.PoRReserveID != "WETH_BRIDGE" {
+	if w.MCRBps != 12500 || w.CCRBps != 15000 || w.SCRBps != 11000 || w.LiqSPBonusBps != 450 || w.PoRReserveID != "WETH_BRIDGE" || w.MaxHourlyMintAusd != 50_000_000_000 {
 		t.Fatalf("weth params drift")
 	}
 	p := DefaultIbcUsdcPSMConfig("gno.land/r/ausd/mock_bridged.ibcUSDC")
 	if err := p.Validate(); err != nil {
 		t.Fatalf("psm default: %v", err)
 	}
-	if p.MinFeedUsd8 != 98_500_000 || p.MaxSupplyBps != 2500 || p.HardCapAusd != 250_000_000_000 {
+	if p.MinFeedUsd8 != 98_500_000 || p.MaxSupplyBps != 2500 || p.HardCapAusd != 250_000_000_000 || p.MaxHourlyMintAusd != 25_000_000_000 {
 		t.Fatalf("psm params drift")
 	}
 }
@@ -220,7 +220,7 @@ func TestErrorsDistinct(t *testing.T) {
 		ErrBelowMinDeposit, ErrEmptyPool, ErrOffsetExceedsPool, ErrNothingToLiquidate, ErrNothingToRedeem,
 		ErrInvariantViolation, ErrOriginSendNotAllowed, ErrInvalidAddress, ErrNoPendingAdmin,
 		ErrFaucetDisabled, ErrFaucetCooldown, ErrEngineAlreadySet, ErrEngineNotSet, ErrPoolExists,
-		ErrPoolNotFound, ErrFundsNotReceived, ErrNoDeposit,
+		ErrPoolNotFound, ErrFundsNotReceived, ErrNoDeposit, ErrWithdrawCooldown, ErrMintVelocityExceeded,
 	}
 	seen := map[string]bool{}
 	for _, e := range errs {

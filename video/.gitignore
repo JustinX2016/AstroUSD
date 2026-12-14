@@ -1,0 +1,8 @@
+node_modules/
+out/*.mp4
+public/audio/*.mp3
+public/audio/master_mix.wav
+.remotion/
+__pycache__/
+*.pyc
+

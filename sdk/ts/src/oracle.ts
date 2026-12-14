@@ -29,11 +29,23 @@ export function assertSafeFeedId(feedId: string): string {
   return clean;
 }
 
-/** Validates quorum, packed payload presence and staleness of a Pull bundle. Throws on failure. */
-export function validatePriceBundle(bundle: PriceBundle, opts: PullOptions = {}): void {
+/** Validates quorum, feed_id, price/timestamp positivity, packed payload presence, decimals, and freshness/skew. Throws on failure. */
+export function validatePriceBundle(bundle: PriceBundle, opts: PullOptions = {}, expectedFeedId?: string): void {
+  if (!bundle.feed_id) {
+    throw new Error("AstroOracle bundle is missing feed_id");
+  }
+  if (expectedFeedId && bundle.feed_id !== expectedFeedId) {
+    throw new Error(`AstroOracle feed_id mismatch: got "${bundle.feed_id}", expected "${expectedFeedId}"`);
+  }
   const minSigners = opts.minSigners ?? bundle.threshold ?? 1;
   if (!bundle.quorum_met || bundle.signer_count < minSigners) {
     throw new Error(`AstroOracle quorum not met for ${bundle.feed_id}: ${bundle.signer_count}/${minSigners}`);
+  }
+  if (!Number.isFinite(bundle.median_price) || bundle.median_price <= 0) {
+    throw new Error(`AstroOracle bundle for ${bundle.feed_id} has invalid median_price=${bundle.median_price}`);
+  }
+  if (!Number.isFinite(bundle.median_timestamp) || bundle.median_timestamp <= 0) {
+    throw new Error(`AstroOracle bundle for ${bundle.feed_id} has invalid median_timestamp=${bundle.median_timestamp}`);
   }
   if (!bundle.packed_observations) {
     throw new Error(`AstroOracle bundle for ${bundle.feed_id} is missing packed_observations`);
@@ -46,6 +58,7 @@ export function validatePriceBundle(bundle: PriceBundle, opts: PullOptions = {})
   if (maxAge > 0) {
     const now = opts.nowUnixSec ?? Math.floor(Date.now() / 1000);
     const age = now - bundle.median_timestamp;
+    if (age < -30) throw new Error(`AstroOracle bundle timestamp too far in future for ${bundle.feed_id}: skew=${-age}s`);
     if (age > maxAge) throw new Error(`AstroOracle bundle stale for ${bundle.feed_id}: age=${age}s > ${maxAge}s`);
   }
 }
@@ -77,7 +90,7 @@ export class AstroOracleFetcher {
     const id = assertSafeFeedId(feedId);
     const qs = opts.fresh ? "?fresh=1" : "";
     const bundle = await this.getJSON<PriceBundle>(`${this.aggregatorUrl}/v1/prices/${encodeURIComponent(id)}${qs}`);
-    validatePriceBundle(bundle, opts);
+    validatePriceBundle(bundle, opts, id);
     return bundle;
   }
 

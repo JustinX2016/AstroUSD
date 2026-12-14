@@ -23,7 +23,7 @@ import (
 
 const (
 	defaultRPCCSV      = "https://rpc.onyx.testnets.gno.land:443,https://gno.rpc.testnet.cumulo.me:443"
-	defaultEngineRealm = "gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd/cdp_engine"
+	defaultEngineRealm = "gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v2/cdp_engine"
 	defaultPoRRealm    = "gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/astrooracle/por_v2"
 )
 
@@ -65,13 +65,15 @@ func main() {
 	passwordFile := flag.String("password-file", envOr("AUSD_KEEPER_PASSWORD_FILE", ""), "Path to 0600 file containing gnokey password")
 	homeDir := flag.String("home", os.Getenv("GNOHOME"), "gnokey home directory")
 	gasFee := flag.String("gas-fee", envOr("AUSD_GAS_FEE", "1000000ugnot"), "Transaction gas fee")
-	gasWanted := flag.Uint64("gas-wanted", 60_000_000, "Transaction gas wanted")
+	gasWanted := flag.Uint64("gas-wanted", 120_000_000, "Transaction gas wanted")
 	maxDeposit := flag.String("max-deposit", envOr("AUSD_MAX_DEPOSIT", "10000000ugnot"), "Transaction max storage deposit")
 	dryRun := flag.Bool("dry-run", true, "Dry-run mode (no broadcast; default true)")
 	listen := flag.String("listen", envOr("AUSD_KEEPER_LISTEN", "127.0.0.1:8091"), "HTTP /health and /metrics address")
 	poll := flag.Duration("poll", 3*time.Second, "Poll interval")
 	failBackoff := flag.Duration("fail-backoff", 15*time.Second, "Per-vault failure backoff duration")
-	maxBatch := flag.Int("max-batch", 25, "Max vaults per LiquidateBatch (<= 50)")
+	maxBatch := flag.Int("max-batch", 5, "Max vaults per LiquidateBatch (<= 50)")
+	minDelegateDebt := flag.Uint64("min-delegate-debt", 50_000_000, "Minimum live vault debt (micro-aUSD) for Auto-Rate Delegate updates")
+	maxRateUpdates := flag.Int("max-rate-updates", 10, "Max UpdateDelegatedRate tx per branch per cycle")
 	bufferBps := flag.Uint64("redemption-buffer-bps", 1500, "Target % of branch debt ahead in redemption queue (bps)")
 	rateStepBps := flag.Uint64("rate-step-bps", 25, "Safety cushion added above redemption buffer cutoff (bps)")
 	flag.Parse()
@@ -123,6 +125,8 @@ func main() {
 		PollInterval:           *poll,
 		FailBackoff:            *failBackoff,
 		MaxBatchSize:           *maxBatch,
+		MinDelegatedDebtAusd:   *minDelegateDebt,
+		MaxRateUpdatesPerCycle: *maxRateUpdates,
 		TargetRedemptionBufBps: *bufferBps,
 		RateStepBps:            *rateStepBps,
 		DryRun:                 isDryRun,

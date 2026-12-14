@@ -164,6 +164,27 @@ func TestMulDivU128x64(t *testing.T) {
 	if !ok || !ni.Neg || ni.Mag.Lo != 3 {
 		t.Fatalf("toward zero")
 	}
+
+	// MulDivU128x64AddRemToU64Floor: exact carry accumulation & overflow guards
+	q1, r1, ok := MulDivU128x64AddRemToU64Floor(U128From64(10), 1, 2, 3) // (10 + 2) / 3 = 4 rem 0
+	if !ok || q1 != 4 || r1 != 0 {
+		t.Fatalf("addRem exact q=%d r=%d ok=%v", q1, r1, ok)
+	}
+	q2, r2, ok := MulDivU128x64AddRemToU64Floor(types_v2.U128{}, 5, 7, 3) // 7 / 3 = 2 rem 1
+	if !ok || q2 != 2 || r2 != 1 {
+		t.Fatalf("addRem zero x q=%d r=%d ok=%v", q2, r2, ok)
+	}
+	// Carry propagation across 64-bit limb boundary: x=2^64-1, mul=1, carry=5 -> (2^64+4)/4 = 2^62 + 1 rem 0
+	q3, r3, ok := MulDivU128x64AddRemToU64Floor(U128From64(maxU), 1, 5, 4)
+	if !ok || q3 != (uint64(1)<<62)+1 || r3 != 0 {
+		t.Fatalf("addRem carry boundary q=%d r=%d ok=%v", q3, r3, ok)
+	}
+	if _, _, ok := MulDivU128x64AddRemToU64Floor(U128From64(1), 1, 0, 0); ok {
+		t.Fatalf("addRem div0 must fail")
+	}
+	if _, _, ok := MulDivU128x64AddRemToU64Floor(types_v2.U128{Hi: maxU, Lo: maxU}, maxU, 1, 1); ok {
+		t.Fatalf("addRem 192-bit carry overflow must fail")
+	}
 }
 
 func TestU128Helpers(t *testing.T) {

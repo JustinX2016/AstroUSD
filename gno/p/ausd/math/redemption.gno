@@ -7,6 +7,9 @@ import (
 // Ln2E18 is floor(ln(2) * 1e18).
 const Ln2E18 uint64 = 693_147_180_559_945_309
 
+// BpsToE18 converts 1 basis point (0.01% = 1e-4) to 1e18 accumulator scale (1e14).
+const BpsToE18 uint64 = fp.AccScale / fp.BpsScale
+
 // ExpNegE18 returns e^(-y/1e18) scaled by 1e18 for 0 <= y < 1e18, using the integer Taylor
 // series term_0 = 1e18, term_n = floor(term_{n-1} * y / (1e18 * n)) until a term is 0,
 // result = sum(even terms) - sum(odd terms). Inputs >= 1e18 are clamped to 1e18 - 1.
@@ -110,4 +113,47 @@ func RedeemFeeBps(baseBps, minFeeBps, maxFeeBps uint64) uint64 {
 // RedeemFeeAusd returns ceil(ausdAmount * feeBps / BpsScale).
 func RedeemFeeAusd(ausdAmount, feeBps uint64) (uint64, bool) {
 	return fp.MulDiv64Ceil(ausdAmount, feeBps, fp.BpsScale)
+}
+
+// BaseRateIncreaseE18 returns ceil(redeemed * 0.5e18 / branchDebt) at 1e18 scale,
+// clamped to AccScale (1e18). Prevents 1-micro-aUSD dust redemptions from adding >= 1 bps.
+func BaseRateIncreaseE18(redeemedAusd, branchDebtAusd uint64) uint64 {
+	if redeemedAusd == 0 {
+		return 0
+	}
+	if branchDebtAusd == 0 {
+		return fp.AccScale
+	}
+	inc, ok := fp.MulDiv64Ceil(redeemedAusd, fp.AccScale/2, branchDebtAusd)
+	if !ok || inc > fp.AccScale {
+		return fp.AccScale
+	}
+	return inc
+}
+
+// UpdateBaseRateE18OnRedeem decays baseE18 over dt and adds BaseRateIncreaseE18,
+// clamping the stored base rate to maxBaseE18 (defaults to AccScale if 0) to
+// eliminate multi-day post-redemption fee overhang above the max fee cap.
+func UpdateBaseRateE18OnRedeem(baseE18 uint64, dt, halfLife int64, redeemedAusd, branchDebtAusd, maxBaseE18 uint64) uint64 {
+	if maxBaseE18 == 0 || maxBaseE18 > fp.AccScale {
+		maxBaseE18 = fp.AccScale
+	}
+	decayed := DecayBaseRate(baseE18, dt, halfLife)
+	inc := BaseRateIncreaseE18(redeemedAusd, branchDebtAusd)
+	s, ok := fp.AddU64(decayed, inc)
+	if !ok || s > maxBaseE18 {
+		return maxBaseE18
+	}
+	return s
+}
+
+// BaseRateE18ToBpsCeil converts a 1e18 base rate to basis points rounded up.
+func BaseRateE18ToBpsCeil(baseE18 uint64) uint64 {
+	bps, _ := fp.CeilDiv64(baseE18, BpsToE18)
+	return bps
+}
+
+// RedeemFeeBpsFromE18 returns min(maxFee, max(minFee, minFee + ceil(baseE18 / 1e14))).
+func RedeemFeeBpsFromE18(baseE18, minFeeBps, maxFeeBps uint64) uint64 {
+	return RedeemFeeBps(BaseRateE18ToBpsCeil(baseE18), minFeeBps, maxFeeBps)
 }

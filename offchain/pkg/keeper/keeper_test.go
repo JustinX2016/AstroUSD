@@ -305,3 +305,88 @@ func TestLiveVaultDebtIncludesGasReserveBetweenBlocks(t *testing.T) {
 		t.Fatalf("LiveVaultDebt(dt=0) = %d, want 1010000000", got0)
 	}
 }
+
+func TestKeeperMinDebtCapNonHerdingAndOracleRefresh(t *testing.T) {
+	now := time.Unix(1_765_000_000, 0)
+	cooldown := int64(604_800)
+
+	// 1. M-04 MinDelegatedDebtAusd + ECON-10 non-herding + MaxRateUpdatesPerCycle=2:
+	// Vault 1: 2000 aUSD @ 400 bps (non-delegated)
+	// Vault 20: 4000 aUSD @ 100 bps (delegated) -> updates first to 125 bps (above 4000 @ 100 -> 100+25=125)
+	// Vault 21: 4000 aUSD @ 100 bps (delegated) -> sees Vault 20 mutated in-memory to 125 -> picks 150 bps (no herding!)
+	// Vault 22: 20 aUSD @ 100 bps (below MinDelegatedDebtAusd=50 aUSD -> skipped!)
+	vaults := []store.VaultView{
+		{ID: 1, BranchID: "ugnot", Collateral: 100_000_000_000, PrincipalDebt: 2_000_000_000, TotalDebtAusd: 2_000_000_000, AnnualRateBps: 400, LastInterestTime: now.Unix()},
+		{ID: 20, BranchID: "ugnot", Collateral: 100_000_000_000, PrincipalDebt: 4_000_000_000, TotalDebtAusd: 4_000_000_000, AnnualRateBps: 100, LastInterestTime: now.Unix(), LastRateChangeTime: now.Unix() - cooldown - 1,
+			Delegate: store.RateDelegateView{Delegate: testKeeper, MinRateBps: 100, MaxRateBps: 1000, Enabled: true}},
+		{ID: 21, BranchID: "ugnot", Collateral: 100_000_000_000, PrincipalDebt: 4_000_000_000, TotalDebtAusd: 4_000_000_000, AnnualRateBps: 100, LastInterestTime: now.Unix(), LastRateChangeTime: now.Unix() - cooldown - 1,
+			Delegate: store.RateDelegateView{Delegate: testKeeper, MinRateBps: 100, MaxRateBps: 1000, Enabled: true}},
+		{ID: 22, BranchID: "ugnot", Collateral: 100_000_000_000, PrincipalDebt: 20_000_000, TotalDebtAusd: 20_000_000, AnnualRateBps: 100, LastInterestTime: now.Unix(), LastRateChangeTime: now.Unix() - cooldown - 1,
+			Delegate: store.RateDelegateView{Delegate: testKeeper, MinRateBps: 100, MaxRateBps: 1000, Enabled: true}},
+		{ID: 23, BranchID: "ugnot", Collateral: 100_000_000_000, PrincipalDebt: 100_000_000, TotalDebtAusd: 100_000_000, AnnualRateBps: 100, LastInterestTime: now.Unix(), LastRateChangeTime: now.Unix() - cooldown - 1,
+			Delegate: store.RateDelegateView{Delegate: testKeeper, MinRateBps: 100, MaxRateBps: 1000, Enabled: true}},
+	}
+	rpc := &fakeRPC{
+		status: gno.StatusInfo{ChainID: "onyx-1", BlockHeight: 600, BlockTime: now},
+		branches: []store.BranchOverview{
+			{BranchID: "ugnot", CollateralDecimals: 6, OracleFeedID: "GNOT/USD", MCRBps: 15000, MinRateBps: 50, MaxRateBps: 5000, RateCooldownSec: cooldown},
+		},
+		vaults: map[string][]store.VaultView{"ugnot": vaults},
+	}
+	ora := &fakeOracle{
+		bundles: map[string]oracle.PriceBundle{
+			"GNOT/USD": {FeedID: "GNOT/USD", Decimals: 8, MedianPrice: 100_000_000, MedianTimestamp: now.Unix(), QuorumMet: true, PackedObservations: "obs-1"},
+		},
+	}
+	tx := &fakeTx{}
+	svc := NewService(Config{
+		EngineRealm:            testEngine,
+		KeeperAddress:          testKeeper,
+		MinDelegatedDebtAusd:   50_000_000,
+		MaxRateUpdatesPerCycle: 2,
+		TargetRedemptionBufBps: 1500,
+		RateStepBps:            25,
+		MinRateDeltaBps:        10,
+		Now:                    func() time.Time { return now },
+	}, rpc, ora, tx)
+	res, err := svc.StepWithResult(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.RatesUpdated != 2 || len(tx.calls) != 2 {
+		t.Fatalf("expected MaxRateUpdatesPerCycle=2, got res=%+v calls=%+v", res, tx.calls)
+	}
+	if tx.calls[0].args[0] != "20" || tx.calls[0].args[1] != "125" || tx.calls[1].args[0] != "21" || tx.calls[1].args[1] != "150" {
+		t.Fatalf("expected non-herding stagger 20->125, 21->150, got %+v", tx.calls)
+	}
+
+	// 2. ECON-11: Multi-batch liquidation refreshes oracle bundle when bundle age exceeds 15s.
+	liqRPC := &fakeRPC{
+		status:   gno.StatusInfo{ChainID: "onyx-1", BlockHeight: 601, BlockTime: now},
+		branches: []store.BranchOverview{{BranchID: "ugnot", CollateralDecimals: 6, OracleFeedID: "GNOT/USD", MCRBps: 15000}},
+		vaults: map[string][]store.VaultView{
+			"ugnot": {
+				{ID: 1, BranchID: "ugnot", Collateral: 1_100_000_000, PrincipalDebt: 1_000_000_000, TotalDebtAusd: 1_000_000_000},
+				{ID: 2, BranchID: "ugnot", Collateral: 1_200_000_000, PrincipalDebt: 1_000_000_000, TotalDebtAusd: 1_000_000_000},
+				{ID: 3, BranchID: "ugnot", Collateral: 1_300_000_000, PrincipalDebt: 1_000_000_000, TotalDebtAusd: 1_000_000_000},
+			},
+		},
+	}
+	// MedianTimestamp is 20s older than now (> 15s), triggering oracle re-fetch on second chunk!
+	ora2 := &fakeOracle{
+		bundles: map[string]oracle.PriceBundle{
+			"GNOT/USD": {FeedID: "GNOT/USD", Decimals: 8, MedianPrice: 100_000_000, MedianTimestamp: now.Unix() - 20, QuorumMet: true, PackedObservations: "obs-aged"},
+		},
+	}
+	tx2 := &fakeTx{}
+	svcLiq := NewService(Config{EngineRealm: testEngine, MaxBatchSize: 2, Now: func() time.Time { return now }}, liqRPC, ora2, tx2)
+	if _, err := svcLiq.StepWithResult(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if ora2.calls["GNOT/USD"] < 2 {
+		t.Fatalf("expected oracle refresh on multi-batch liquidation when age > 15s, calls=%d", ora2.calls["GNOT/USD"])
+	}
+	if DefaultMaxBatch := NewService(Config{EngineRealm: testEngine}, liqRPC, ora2, tx2).cfg.MaxBatchSize; DefaultMaxBatch != 5 {
+		t.Fatalf("expected default MaxBatchSize == 5, got %d", DefaultMaxBatch)
+	}
+}

@@ -183,9 +183,14 @@ func ConfigureReserveFeed(
 	chain.Emit("PoRReserveConfigured", "reserve_id", reserveID, "min_backing_bps", strconv.FormatUint(minBackingBps, 10))
 }
 
-// SetReserveManualPause allows Admin or Guardian to pause or unpause minting on a reserve manually.
+// SetReserveManualPause allows Admin or Guardian to pause minting on a reserve manually,
+// and restricts unpausing (paused == false) strictly to Admin (M-05).
 func SetReserveManualPause(cur realm, reserveID string, paused bool) {
-	assertAdminOrGuardian(cur)
+	if paused {
+		assertAdminOrGuardian(cur)
+	} else {
+		assertAdmin(cur)
+	}
 	rf, ok := reserves[reserveID]
 	if !ok {
 		panic(ErrReserveNotFound)

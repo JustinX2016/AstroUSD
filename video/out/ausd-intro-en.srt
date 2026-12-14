@@ -1,0 +1,215 @@
+1
+00:00:01,350 --> 00:00:03,260
+Meet aUSD
+
+2
+00:00:03,600 --> 00:00:05,723
+the native Proof-of-Reserve decentralized
+
+3
+00:00:05,743 --> 00:00:07,486
+stablecoin for Gno.land
+
+4
+00:00:07,755 --> 00:00:10,831
+Overcollateralized isolated by collateral type
+
+5
+00:00:10,981 --> 00:00:12,402
+and live on Onyx testnet
+
+6
+00:00:14,217 --> 00:00:16,840
+Gno.land DeFi needs a resilient dollar without
+
+7
+00:00:16,860 --> 00:00:20,186
+bridge contagion or stablecoin depeg spillover
+
+8
+00:00:20,455 --> 00:00:25,257
+aUSD delivers 11 pure GnoVM packages
+
+9
+00:00:25,526 --> 00:00:30,113
+over 4.45M+ fuzz runs with zero panics 100.8%
+
+10
+00:00:30,133 --> 00:00:33,399
+Proof of Reserve backing and 75% real yield
+
+11
+00:00:33,419 --> 00:00:34,626
+powering AstroPerp
+
+12
+00:00:34,871 --> 00:00:35,614
+GnoSwap
+
+13
+00:00:35,943 --> 00:00:36,995
+and AstroLock
+
+14
+00:00:38,740 --> 00:00:39,495
+Highlight one
+
+15
+00:00:39,979 --> 00:00:42,543
+Isolated Multi-Branch CDPs
+
+16
+00:00:42,848 --> 00:00:45,328
+Native GNOT vaults operate independently from
+
+17
+00:00:45,348 --> 00:00:47,329
+bridged wETH vaults
+
+18
+00:00:47,669 --> 00:00:50,329
+each with its own debt ceiling liquidation pool
+
+19
+00:00:50,502 --> 00:00:52,613
+and collateral parameters plus a built-in
+
+20
+00:00:52,633 --> 00:00:56,340
+adapter for self-repaying GnoSwap LP NFT vaults
+
+21
+00:00:58,100 --> 00:01:00,401
+Highlight two real-time Proof-of-Reserve Circuit
+
+22
+00:01:00,421 --> 00:01:01,010
+Breakers
+
+23
+00:01:01,252 --> 00:01:04,566
+Before any bridged debt mints por_v2 verifies
+
+24
+00:01:04,586 --> 00:01:08,233
+3-of-4 Ed25519 attestations
+
+25
+00:01:08,479 --> 00:01:12,185
+If bridge backing drops to 92% wETH borrowing
+
+26
+00:01:12,205 --> 00:01:14,685
+pauses automatically within one block while
+
+27
+00:01:14,705 --> 00:01:16,590
+native GNOT keeps running smoothly
+
+28
+00:01:18,329 --> 00:01:19,405
+Highlight 3
+
+29
+00:01:19,769 --> 00:01:22,381
+market-driven Interest Rates and Real Yield
+
+30
+00:01:22,662 --> 00:01:25,082
+Borrowers choose their own rate using the live
+
+31
+00:01:25,102 --> 00:01:27,987
+Redemption Risk Bar and non-custodial Auto-Rate
+
+32
+00:01:28,007 --> 00:01:28,679
+Delegates
+
+33
+00:01:28,960 --> 00:01:32,594
+while 75% of borrow interest and 5% liquidation
+
+34
+00:01:32,614 --> 00:01:35,404
+discounts flow straight to isolated Stability
+
+35
+00:01:35,424 --> 00:01:36,000
+Pools
+
+36
+00:01:37,767 --> 00:01:40,057
+Highlight four The 4-Gate Capped PSM
+
+37
+00:01:40,300 --> 00:01:44,387
+1:1 ibcUSDC swaps require active bridge reserves
+
+38
+00:01:44,407 --> 00:01:48,780
+a price above $0.985 and a strict 25%
+
+39
+00:01:48,800 --> 00:01:49,567
+supply cap
+
+40
+00:01:49,812 --> 00:01:52,578
+Even if USDC depegs and Swap In locks
+
+41
+00:01:52,598 --> 00:01:54,899
+Swap Out stays open so holders can always
+
+42
+00:01:54,919 --> 00:01:55,340
+exit
+
+43
+00:01:57,095 --> 00:01:59,636
+Building with aUSD takes minutes
+
+44
+00:01:59,917 --> 00:02:03,005
+Install the zero-dependency TypeScript SDK
+
+45
+00:02:03,321 --> 00:02:06,801
+fetch live AstroOracle price bundles for 1-popup
+
+46
+00:02:06,821 --> 00:02:08,052
+Adena transactions
+
+47
+00:02:08,310 --> 00:02:11,170
+and integrate composable GnoVM realms protected
+
+48
+00:02:11,190 --> 00:02:12,576
+by on-chain invariants
+
+49
+00:02:14,383 --> 00:02:19,220
+aUSD v2 and por_v2 are live today on Onyx
+
+50
+00:02:19,240 --> 00:02:19,888
+testnet
+
+51
+00:02:20,157 --> 00:02:23,674
+Next come self-repaying LP NFT collateral
+
+52
+00:02:23,955 --> 00:02:27,637
+Oracle v3 Merkle proofs external audits and
+
+53
+00:02:27,657 --> 00:02:30,650
+Gno.land mainnet with Union ZK-IBC
+
+54
+00:02:31,002 --> 00:02:34,055
+Explore the live app at stable.astroteam.site

@@ -147,15 +147,15 @@ func main(cur realm) {
 	assertInv("after bridge trip + ugnot isolation check")
 
 	// 4. TriggerBranchShutdown("weth") (permissionless because bridge is attested undercollateralized!)
-	// Par-capped: 1000 aUSD @ $3000/wETH reserves only 33_333_333 (0.33333333 wETH = $1,000), leaving
-	// ~0.66666667 wETH equity strictly protected for Alice (ClaimShutdownSurplus)!
+	// Par-capped: 1000 aUSD + 200s continuous interest (253 micro-aUSD @ 4%) @ $3000/wETH reserves 33_333_341 wETH wei,
+	// leaving 66_666_658 wETH equity strictly protected for Alice (ClaimShutdownSurplus)!
 	setCtx(holder, 113, 1700000305, nil)
 	cdp_engine.TriggerBranchShutdown(cross(cur), "weth", eth3000T200)
 	if !cdp_engine.GetBranchConfig("weth").Shutdown || cdp_engine.GetBranchConfig("ugnot").Shutdown {
 		panic("only weth branch should enter shutdown")
 	}
-	if cdp_engine.GetBranchState("weth").ShutdownRedeemableColl != 33_333_333 {
-		panic("expected par-capped ShutdownRedeemableColl == 33_333_333")
+	if cdp_engine.GetBranchState("weth").ShutdownRedeemableColl != 33_333_341 {
+		panic("expected par-capped ShutdownRedeemableColl == 33_333_341")
 	}
 
 	// Holder redeems 500 aUSD at $1.00 par for 16_666_666 (~0.16666666 wETH = $500)
@@ -165,18 +165,18 @@ func main(cur realm) {
 		panic("unexpected shutdown par-capped wETH payout")
 	}
 	// Regression (#43 MED + AUD-12): redeeming MORE aUSD than remaining redeemable collateral MUST clamp burned aUSD proportionally
-	// and NEVER touch Alice's 0.66666667 wETH surplus!
+	// and NEVER touch Alice's remaining surplus!
 	setCtx(bob, 113, 1700000305, nil)
 	ausd.Transfer(cross(cur), alice, 200_000_000)
 	setCtx(alice, 113, 1700000305, nil)
 	aliceAusdPre := ausd.BalanceOf(alice)
 	ausd.Approve(cross(cur), engAddr, 600_000_000)
 	gotWeth2 := cdp_engine.RedeemFromShutdownBranch(cross(cur), "weth", 600_000_000)
-	if gotWeth2 != 16_666_667 {
-		panic("expected remaining 16_666_667 on clamped shutdown redeem")
+	if gotWeth2 != 16_666_675 {
+		panic("expected remaining 16_666_675 on clamped shutdown redeem")
 	}
-	if aliceAusdPre-ausd.BalanceOf(alice) != 500_000_000 {
-		panic("must burn only 500 aUSD proportional to remaining par collateral, not full 600 aUSD")
+	if aliceAusdPre-ausd.BalanceOf(alice) != 500_000_253 {
+		panic("must burn only 500_000_253 proportional to remaining par collateral + accrued interest, not full 600 aUSD")
 	}
 	// Regression (#62 HIGH): once ShutdownRedeemableColl reaches 0, further redeems MUST panic ErrNothingToRedeem!
 	assertPanicIs("shutdown redeem rejected once redeemable pool empty", types.ErrNothingToRedeem, func() {
@@ -187,7 +187,7 @@ func main(cur realm) {
 	assertPanicIs("close blocked after branch shutdown", types.ErrBranchShutdown, func() {
 		cdp_engine.CloseVault(cross(cur), wethVault, "")
 	})
-	// Non-owner cannot claim Alice's surplus; Alice reclaims her 66_666_666 wETH equity!
+	// Non-owner cannot claim Alice's surplus; Alice reclaims her 66_666_658 wETH equity!
 	setCtx(holder, 114, 1700000305, nil)
 	assertPanicIs("non-owner cannot ClaimShutdownSurplus", types.ErrUnauthorized, func() {
 		cdp_engine.ClaimShutdownSurplus(cross(cur), wethVault)
@@ -195,7 +195,7 @@ func main(cur realm) {
 	setCtx(alice, 114, 1700000305, nil)
 	aliceWethPre := mock_weth.BalanceOf(alice)
 	surplus := cdp_engine.ClaimShutdownSurplus(cross(cur), wethVault)
-	if surplus != 66_666_666 || mock_weth.BalanceOf(alice)-aliceWethPre != 66_666_666 {
+	if surplus != 66_666_658 || mock_weth.BalanceOf(alice)-aliceWethPre != 66_666_658 {
 		panic("alice must recover her full overcollateralized shutdown equity")
 	}
 	if cdp_engine.HasVault(wethVault) || cdp_engine.GetBranchVaultCount("weth") != 0 {

@@ -26,6 +26,7 @@ type fakeRPC struct {
 	status       gno.StatusInfo
 	branches     []store.BranchOverview
 	solvJSON     string
+	psmJSON      string
 	porJSON      string
 	invByRealm   map[string]string
 	lastSolvExpr string
@@ -54,6 +55,12 @@ func (f *fakeRPC) QEvalJSON(_ context.Context, expr string, dst any) error {
 	if strings.HasPrefix(expr, engRealm+".ExportSolvencyStatelessJSON(") {
 		f.lastSolvExpr = expr
 		return json.Unmarshal([]byte(f.solvJSON), dst)
+	}
+	if expr == psmRealm+".ExportPSMJSON()" {
+		if f.psmJSON == "" {
+			return json.Unmarshal([]byte(`{"paused":false,"total_minted_ausd":0,"assets":[]}`), dst)
+		}
+		return json.Unmarshal([]byte(f.psmJSON), dst)
 	}
 	return errors.New("unexpected qeval json: " + expr)
 }
@@ -192,5 +199,51 @@ func TestPoRPayloadBoundsAndCheckedSum(t *testing.T) {
 	}
 	if ok, _ := ParseGnoError(`("boom" error)`); ok {
 		t.Fatal("non-nil error must parse as not ok")
+	}
+}
+
+func TestSolvencyIncludesPSMCustodyAndMinted(t *testing.T) {
+	now := time.Unix(1_765_000_000, 0)
+	ora := &fakeOracle{
+		bundles: map[string]oracle.PriceBundle{
+			"GNOT/USD": {FeedID: "GNOT/USD", Decimals: 8, MedianPrice: 100_000_000, MedianTimestamp: now.Unix(), QuorumMet: true, PackedObservations: "obs-gnot"},
+			"USDC/USD": {FeedID: "USDC/USD", Decimals: 8, MedianPrice: 100_000_000, MedianTimestamp: now.Unix(), QuorumMet: true, PackedObservations: "obs-usdc"},
+		},
+	}
+	rpc := &fakeRPC{
+		status:   gno.StatusInfo{ChainID: "onyx-1", BlockHeight: 902, BlockTime: now},
+		branches: []store.BranchOverview{{BranchID: "ugnot", OracleFeedID: "GNOT/USD", MCRBps: 15000, CCRBps: 18000, SCRBps: 11500}},
+		// CDP: $2000 collateral backing 1000 aUSD; Total supply: 1500 aUSD (500 aUSD from PSM!)
+		solvJSON: `{"chain_id":"onyx-1","block_height":902,"block_time":1765000000,"ausd_total_supply":1500000000,"total_cdp_debt_ausd":1000000000,"bad_debt_ausd":0,"total_collateral_usd8":200000000000,"global_cr_bps":20000,"branches":[{"branch_id":"ugnot","total_debt_ausd":1000000000,"collateral_value_usd8":200000000000,"tcr_bps":20000,"scr_bps":11500}]}`,
+		psmJSON:  `{"paused":false,"total_minted_ausd":500000000,"assets":[{"asset_id":"ibcUSDC","token_decimals":6,"oracle_feed_id":"USDC/USD","custody_balance":500000000,"minted_ausd":500000000}]}`,
+		porJSON:  `{"chain_id":"onyx-1","block_height":902,"block_time":1765000000,"reserves":[]}`,
+		invByRealm: map[string]string{
+			engRealm: "(nil error)",
+			spRealm:  "(nil error)",
+			psmRealm: "(nil error)",
+		},
+	}
+	svc := NewService(Config{
+		ChainID:            "onyx-1",
+		EngineRealm:        engRealm,
+		StabilityPoolRealm: spRealm,
+		PSMRealm:           psmRealm,
+		PoRRealm:           porRealm,
+		ExtraFeeds:         []string{"USDC/USD"},
+		Now:                func() time.Time { return now },
+	}, rpc, ora, nil)
+	snap, err := svc.Check(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Combined collateral: $2000 CDP + $500 PSM custody = $2500 (250_000_000_000 usd8) vs 1500 aUSD -> GlobalCR = 16666 bps
+	if snap.TotalPSMMintedAusd != 500_000_000 {
+		t.Fatalf("TotalPSMMintedAusd = %d, want 500000000", snap.TotalPSMMintedAusd)
+	}
+	if snap.TotalCollateralUsd8 != 250_000_000_000 {
+		t.Fatalf("TotalCollateralUsd8 = %d, want 250000000000 (CDP + PSM custody)", snap.TotalCollateralUsd8)
+	}
+	if snap.GlobalCRBps != 16_666 {
+		t.Fatalf("GlobalCRBps = %d, want 16666", snap.GlobalCRBps)
 	}
 }

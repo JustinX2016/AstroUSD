@@ -193,14 +193,18 @@ func TestSafeModeOriginSendExportsAndAdmin(cur realm, t *testing.T) {
 		AdjustVault(cross(cur), vid, 0, 495_000_000, 0, 0, 400, true, unitGnot200T0)
 	})
 
-	// (f) Regression (#62 CRITICAL): ausd.MintPaused & saturated GlobalDebtCap MUST NOT brick Repay or CloseVault!
-	setUnitCtx(ausd.Admin(), 1700086505, nil) // +1 full day elapsed -> interest would accrue
+	// (f) H-02 Regression: ausd.MintPaused & saturated GlobalDebtCap MUST NOT brick Repay/CloseVault,
+	// AND must NEVER forgive accrued borrow interest (minted via MintAccruedInterest).
+	assertErr(t, "no-op AdjustVault rejected (H-02)", types.ErrInvalidAmount, func() {
+		AdjustVault(cross(cur), vid, 0, 0, 0, 0, 400, true, "")
+	})
+	setUnitCtx(ausd.Admin(), 1700086505, nil) // +1 full day elapsed -> interest accrues
 	ausd.SetMintPaused(cross(cur), true)
 	setUnitCtx(alice, 1700086505, nil)
 	ausd.Approve(cross(cur), engAddr, 250_000_000)
 	AdjustVault(cross(cur), vid, 0, 0, 0, 10_000_000, 400, true, "")
-	if GetVault(vid).PrincipalDebt != 140_000_000 || CheckInvariants() != nil {
-		t.Fatalf("repay must succeed while ausd.MintPaused == true")
+	if gotD1 := GetVault(vid).PrincipalDebt; gotD1 != 140_016_439 || CheckInvariants() != nil {
+		t.Fatalf("repay must preserve accrued interest (got %d, want 140016439) while ausd.MintPaused == true", gotD1)
 	}
 	setUnitCtx(ausd.Admin(), 1700172905, nil) // +2 days elapsed, cap == current supply (headroom == 0)
 	ausd.SetMintPaused(cross(cur), false)
@@ -208,35 +212,37 @@ func TestSafeModeOriginSendExportsAndAdmin(cur realm, t *testing.T) {
 	ausd.SetGlobalDebtCap(cross(cur), uint64(ausd.TotalSupply()))
 	setUnitCtx(alice, 1700172905, nil)
 	AdjustVault(cross(cur), vid, 0, 0, 0, 10_000_000, 400, true, "")
-	if GetVault(vid).PrincipalDebt != 130_000_000 || CheckInvariants() != nil {
-		t.Fatalf("repay must succeed when GlobalDebtCap headroom == 0")
+	if gotD2 := GetVault(vid).PrincipalDebt; gotD2 != 130_031_784 || CheckInvariants() != nil {
+		t.Fatalf("repay must preserve accrued interest (got %d, want 130031784) when GlobalDebtCap headroom == 0", gotD2)
 	}
-	setUnitCtx(ausd.Admin(), 1700000105, nil)
+	setUnitCtx(ausd.Admin(), 1700172905, nil)
 	ausd.SetGlobalDebtCap(cross(cur), origCap)
-	setUnitCtx(alice, 1700000105, nil)
+	// Give Alice 1 aUSD to cover the 31,784 micro-aUSD accrued interest owed on CloseVault.
+	setUnitCtx(engAddr, 1700172905, nil)
+	ausd.Mint(cross(cur), alice, 1_000_000)
 
 	// CloseVault works even if Oracle Safe Mode is re-enabled!
-	setUnitCtx(oracle_adapter.Admin(), 1700000105, nil)
+	setUnitCtx(oracle_adapter.Admin(), 1700172905, nil)
 	oracle_adapter.EmergencyPause(cross(cur))
-	setUnitCtx(alice, 1700000105, nil)
+	setUnitCtx(alice, 1700172905, nil)
 	CloseVault(cross(cur), vid, "")
 	if HasVault(vid) || CheckInvariants() != nil {
 		t.Fatalf("CloseVault in Safe Mode failed")
 	}
 
 	// 4. Guardian pause & 2-step Admin handover
-	setUnitCtx(guard, 1700000105, nil)
+	setUnitCtx(guard, 1700172905, nil)
 	EmergencyPause(cross(cur))
 	if !Paused() {
 		t.Fatalf("expected paused")
 	}
 	assertErr(t, "guardian cannot unpause", types.ErrUnauthorized, func() { SetPaused(cross(cur), false) })
-	setUnitCtx(adm, 1700000105, nil)
+	setUnitCtx(adm, 1700172905, nil)
 	SetPaused(cross(cur), false)
 	ProposeAdmin(cross(cur), newAdm)
-	setUnitCtx(alice, 1700000105, nil)
+	setUnitCtx(alice, 1700172905, nil)
 	assertErr(t, "wrong acceptor", types.ErrUnauthorized, func() { AcceptAdmin(cross(cur)) })
-	setUnitCtx(newAdm, 1700000105, nil)
+	setUnitCtx(newAdm, 1700172905, nil)
 	AcceptAdmin(cross(cur))
 	if Admin() != newAdm {
 		t.Fatalf("admin handover failed")

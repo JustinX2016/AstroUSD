@@ -457,8 +457,57 @@ func TestPSMComprehensive(cur realm, t *testing.T) {
 		t.Fatalf("unexpected Render:\n%s", rendered)
 	}
 
+	// ---- 9b. P0/P1 Security Hardening: H-01 (idle flash-mint), M-02 (multi-asset 50% cap), ECON-04 (velocity + live supply)
+	setCtx(adm, testT0+150, 112)
+	// Raise HardCapAusd high so dynamic cap governs
+	upd3 := GetAssetConfig("ibcUSDC")
+	upd3.HardCapAusd = 500_000_000_000
+	ConfigureAssetConfig(cross(cur), upd3)
+
+	// H-01: After 15s idle (testT0+135 -> testT0+150), a same-block +500k CDP flash-mint MUST NOT move EffectiveSupplyAusd at all!
+	effBefore := EffectiveSupplyAusd()
+	setCtx(cdpMock, testT0+150, 112)
+	ausd.Mint(cross(cur), bob, 500_000_000_000)
+	if EffectiveSupplyAusd() != effBefore {
+		t.Fatalf("H-01: same-block flash mint inflated EffectiveSupplyAusd from %d to %d", effBefore, EffectiveSupplyAusd())
+	}
+	setCtx(bob, testT0+150, 112)
+	ausd.Burn(cross(cur), 500_000_000_000)
+
+	// M-02: Aggregate MaxSupplyBps across assets cannot exceed types.MaxPSMSupplyBps (5000 bps = 50%)
+	setCtx(adm, testT0+150, 112)
+	expectPanicIs(t, "M-02 aggregate PSM MaxSupplyBps > 50% rejected", types.ErrInvalidConfig, func() {
+		ConfigureAssetParams(cross(cur), "wETH_PSM", mock_weth.GetRegistryKey(), 8, "USDC/USD", "IBCUSDC_BRIDGE", 98_500_000, 10, 10, 50_000_000_000, 2501)
+	})
+	ConfigureAssetParams(cross(cur), "wETH_PSM", mock_weth.GetRegistryKey(), 8, "USDC/USD", "IBCUSDC_BRIDGE", 98_500_000, 10, 10, 50_000_000_000, 2500)
+
+	// ECON-04: 1h leaky-bucket mint velocity cap
+	SetAssetMintVelocityCap(cross(cur), "ibcUSDC", 4_000_000_000) // 4k aUSD/hr
+	setCtx(alice, testT0+150, 112)
+	SwapInToAUSD(cross(cur), "ibcUSDC", 3_000_000_000, 0, "")
+	expectPanicIs(t, "ECON-04 same-sec velocity cap exceeded", types.ErrMintVelocityExceeded, func() {
+		SwapInToAUSD(cross(cur), "ibcUSDC", 1_500_000_000, 0, "")
+	})
+	// +25s (testT0+175, oracle age = 55s <= 60s): partial refill = 27.77 aUSD -> 1.5k still blocked, 1k allowed!
+	setCtx(alice, testT0+175, 112)
+	expectPanicIs(t, "ECON-04 partial refill still blocks 1.5k", types.ErrMintVelocityExceeded, func() {
+		SwapInToAUSD(cross(cur), "ibcUSDC", 1_500_000_000, 0, "")
+	})
+	SwapInToAUSD(cross(cur), "ibcUSDC", 1_000_000_000, 0, "")
+
+	// ECON-04: Same-block GRC-20 TotalSupply exceeding attested PoR reserves trips SwapIn immediately!
+	setCtx(usdcAdm, testT0+175, 112)
+	mock_ibcusdc.AdminMint(cross(cur), bob, 2_000_000_000_000) // pushes mock_ibcusdc TotalSupply > 1M reserves
+	setCtx(alice, testT0+175, 112)
+	expectPanicIs(t, "ECON-04 infinite bridged stablecoin mint blocked same block", types.ErrBridgeUnhealthy, func() {
+		SwapInToAUSD(cross(cur), "ibcUSDC", 10_000_000, 0, "")
+	})
+	setCtx(adm, testT0+175, 112)
+	SetAssetMintVelocityCap(cross(cur), "ibcUSDC", 0)
+	checkInv(t, "after 9b security hardening")
+
 	// ---- 10. Two-step admin handover + cancel
-	setCtx(adm, testT0+135, 112)
+	setCtx(adm, testT0+175, 112)
 	expectPanicIs(t, "AcceptAdmin without pending", types.ErrNoPendingAdmin, func() {
 		AcceptAdmin(cross(cur))
 	})

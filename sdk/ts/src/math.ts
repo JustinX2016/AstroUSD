@@ -12,8 +12,10 @@ export const USD_TO_AUSD_FACTOR = 100n;
 export const ACC_SCALE = 1_000_000_000_000_000_000n; // 1e18
 export const SCALE_FACTOR = 1_000_000_000n; // 1e9
 export const BPS_SCALE = 10_000n;
+export const BPS_TO_E18 = ACC_SCALE / BPS_SCALE; // 1e14
 export const SEC_PER_YEAR = 31_536_000n;
 export const RATE_COOLDOWN_SEC = 604_800n;
+export const DEFAULT_REDEEM_HALF_LIFE_SEC = 21_600n; // 6 hours (H-03 / ECON-07)
 export const MAX_UINT64 = (1n << 64n) - 1n;
 /** Sentinel ICR for debt-free positions. */
 export const ICR_INFINITE = MAX_UINT64;
@@ -109,17 +111,21 @@ export function liquidationPriceUsd8(collAmount: bigint, collDecimals: number, t
   return divCeil(totalDebtAusd * USD_TO_AUSD_FACTOR * BigInt(mcrBps) * pow10(collDecimals), collAmount * BPS_SCALE);
 }
 
-/** Upfront cooldown fee charged when changing rate early (0 once cooldown elapsed). */
+/** Upfront cooldown fee charged on max(oldRateBps, newRateBps) when changing rate early (0 once cooldown elapsed; ECON-05). */
 export function rateChangeFeeAusd(
   totalDebtAusd: bigint,
   newRateBps: bigint | number,
   secSinceLastChange: bigint | number,
-  cooldownSec: bigint | number = RATE_COOLDOWN_SEC
+  cooldownSec: bigint | number = RATE_COOLDOWN_SEC,
+  oldRateBps: bigint | number = 0n
 ): bigint {
   const since = BigInt(secSinceLastChange);
   const cd = BigInt(cooldownSec);
   if (cd <= 0n || since >= cd) return 0n;
-  return mulDivCeil(totalDebtAusd * BigInt(newRateBps), cd, BPS_SCALE * SEC_PER_YEAR);
+  const oldR = BigInt(oldRateBps);
+  const newR = BigInt(newRateBps);
+  const effRate = oldR > newR ? oldR : newR;
+  return mulDivCeil(totalDebtAusd * effRate, cd, BPS_SCALE * SEC_PER_YEAR);
 }
 
 /** Splits interest into 75% SP / 15% reserve / 10% ecosystem (SP + ecosystem floored, reserve absorbs rounding dust). */
@@ -201,7 +207,11 @@ const LN2_E18 = 693_147_180_559_945_309n;
  * `y = floor(r * ln(2)*1e18 / halfLife)`, and `F = exp(-y/1e18)` via exact integer
  * alternating Taylor series until term == 0.
  */
-export function decayBaseRateBps(baseBps: bigint | number, dtSec: bigint | number, halfLifeSec: bigint | number = 43_200n): bigint {
+export function decayBaseRateBps(
+  baseBps: bigint | number,
+  dtSec: bigint | number,
+  halfLifeSec: bigint | number = DEFAULT_REDEEM_HALF_LIFE_SEC
+): bigint {
   const base = BigInt(baseBps);
   const dt = BigInt(dtSec);
   const hl = BigInt(halfLifeSec);
@@ -231,6 +241,14 @@ export function baseRateBumpBps(redeemedAusd: bigint, branchDebtAusd: bigint): b
   return divCeil(redeemedAusd * 5000n, branchDebtAusd);
 }
 
+/** 1e18-precision base-rate bump `ceil(redeemed * 0.5e18 / branchDebt)` (H-03). */
+export function baseRateIncreaseE18(redeemedAusd: bigint, branchDebtAusd: bigint): bigint {
+  if (redeemedAusd === 0n) return 0n;
+  if (branchDebtAusd === 0n) return ACC_SCALE;
+  const inc = divCeil(redeemedAusd * (ACC_SCALE / 2n), branchDebtAusd);
+  return inc > ACC_SCALE ? ACC_SCALE : inc;
+}
+
 export interface RedeemFeeQuote {
   newBaseBps: bigint;
   feeBps: bigint;
@@ -239,7 +257,7 @@ export interface RedeemFeeQuote {
   collateralOut: bigint;
 }
 
-/** Quotes a redemption: fee = clamp(minFee + newBase, minFee, maxFee). */
+/** Quotes a redemption using 1e18 base rate capped at maxFee - minFee (H-03 / ECON-07). */
 export function quoteRedemption(params: {
   ausdAmount: bigint;
   baseRateBps: bigint | number;
@@ -253,9 +271,16 @@ export function quoteRedemption(params: {
 }): RedeemFeeQuote {
   const minFee = BigInt(params.minFeeBps ?? 50);
   const maxFee = BigInt(params.maxFeeBps ?? 500);
-  const decayed = decayBaseRateBps(params.baseRateBps, params.secSinceLastRedeem, params.halfLifeSec ?? 43_200n);
-  const rawBase = decayed + baseRateBumpBps(params.ausdAmount, params.branchDebtAusd);
-  const newBase = rawBase > BPS_SCALE ? BPS_SCALE : rawBase;
+  const maxBaseBps = maxFee > minFee ? maxFee - minFee : 0n;
+  const maxBaseE18 = maxBaseBps * BPS_TO_E18;
+  const decayedE18 = decayBaseRateBps(
+    BigInt(params.baseRateBps) * BPS_TO_E18,
+    params.secSinceLastRedeem,
+    params.halfLifeSec ?? DEFAULT_REDEEM_HALF_LIFE_SEC
+  );
+  const rawBaseE18 = decayedE18 + baseRateIncreaseE18(params.ausdAmount, params.branchDebtAusd);
+  const cappedBaseE18 = maxBaseE18 > 0n && rawBaseE18 > maxBaseE18 ? maxBaseE18 : rawBaseE18 > ACC_SCALE ? ACC_SCALE : rawBaseE18;
+  const newBase = divCeil(cappedBaseE18, BPS_TO_E18);
   let feeBps = minFee + newBase;
   if (feeBps < minFee) feeBps = minFee;
   if (feeBps > maxFee) feeBps = maxFee;

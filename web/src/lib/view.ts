@@ -72,7 +72,7 @@ export interface ProtocolView {
   prices: Record<string, bigint>;
   branches: BranchView[];
   vaults: UserVault[];
-  psm: { minted: bigint; custody: bigint; paused: boolean; pausedIn: boolean; asset: PSMAssetPreset };
+  psm: { minted: bigint; custody: bigint; paused: boolean; pausedIn: boolean; effectiveSupply: bigint; asset: PSMAssetPreset };
   supply: bigint;
   por: PoRReserve[];
   porMeta: { threshold: number; signerCount: number; blockHeight: number };
@@ -118,7 +118,7 @@ export function emptyView(net: AUSDNetworkConfig, caller = ""): ProtocolView {
       shutdown: false,
     })),
     vaults: [],
-    psm: { minted: 0n, custody: 0n, paused: false, pausedIn: false, asset: net.psmAssets[0]! },
+    psm: { minted: 0n, custody: 0n, paused: false, pausedIn: false, effectiveSupply: 0n, asset: net.psmAssets[0]! },
     supply: 0n,
     por: [],
     porMeta: { threshold: 3, signerCount: 4, blockHeight: 0 },
@@ -264,6 +264,7 @@ export async function loadLiveView(client: AUSDClient, caller: string | null): P
         custody: a?.custodyBalance ?? 0n,
         paused: psm.paused,
         pausedIn: a?.pausedIn ?? false,
+        effectiveSupply: psm.effectiveSupplyAusd ?? supply ?? 0n,
         asset: net.psmAssets[0]!,
       };
     }
