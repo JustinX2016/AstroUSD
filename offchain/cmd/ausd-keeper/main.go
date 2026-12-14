@@ -23,7 +23,7 @@ import (
 
 const (
 	defaultRPCCSV      = "https://rpc.onyx.testnets.gno.land:443,https://gno.rpc.testnet.cumulo.me:443"
-	defaultEngineRealm = "gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v2/cdp_engine"
+	defaultEngineRealm = "gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v3/cdp_engine"
 	defaultPoRRealm    = "gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/astrooracle/por_v2"
 )
 

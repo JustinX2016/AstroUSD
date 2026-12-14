@@ -44,13 +44,13 @@ test("network presets: onyx-1 namespace, live oracle_v2/por_v2, r/ausd/* realms"
   assert.equal(ONYX_PRESET.namespace, ONYX_NAMESPACE);
   assert.equal(ONYX_PRESET.oracleRealm, `gno.land/r/${ONYX_NAMESPACE}/astrooracle/oracle_v2`);
   assert.equal(ONYX_PRESET.porRealm, `gno.land/r/${ONYX_NAMESPACE}/astrooracle/por_v2`);
-  assert.equal(ONYX_PRESET.realms.cdpEngine, `gno.land/r/${ONYX_NAMESPACE}/ausd_v2/cdp_engine`);
-  assert.equal(ONYX_PRESET.realms.stabilityPool, `gno.land/r/${ONYX_NAMESPACE}/ausd_v2/stability_pool`);
-  assert.equal(ONYX_PRESET.realms.psm, `gno.land/r/${ONYX_NAMESPACE}/ausd_v2/psm`);
-  assert.equal(ONYX_PRESET.realms.ausd, `gno.land/r/${ONYX_NAMESPACE}/ausd_v2/ausd`);
-  assert.equal(ONYX_PRESET.realms.porGuard, `gno.land/r/${ONYX_NAMESPACE}/ausd_v2/por_guard`);
-  assert.equal(ONYX_PRESET.realms.mockWeth, `gno.land/r/${ONYX_NAMESPACE}/ausd_v2/mock_bridged/mock_weth`);
-  assert.equal(ONYX_PRESET.realms.mockIbcUsdc, `gno.land/r/${ONYX_NAMESPACE}/ausd_v2/mock_bridged/mock_ibcusdc`);
+  assert.equal(ONYX_PRESET.realms.cdpEngine, `gno.land/r/${ONYX_NAMESPACE}/ausd_v3/cdp_engine`);
+  assert.equal(ONYX_PRESET.realms.stabilityPool, `gno.land/r/${ONYX_NAMESPACE}/ausd_v3/stability_pool`);
+  assert.equal(ONYX_PRESET.realms.psm, `gno.land/r/${ONYX_NAMESPACE}/ausd_v3/psm`);
+  assert.equal(ONYX_PRESET.realms.ausd, `gno.land/r/${ONYX_NAMESPACE}/ausd_v3/ausd`);
+  assert.equal(ONYX_PRESET.realms.porGuard, `gno.land/r/${ONYX_NAMESPACE}/ausd_v3/por_guard`);
+  assert.equal(ONYX_PRESET.realms.mockWeth, `gno.land/r/${ONYX_NAMESPACE}/ausd_v3/mock_bridged/mock_weth`);
+  assert.equal(ONYX_PRESET.realms.mockIbcUsdc, `gno.land/r/${ONYX_NAMESPACE}/ausd_v3/mock_bridged/mock_ibcusdc`);
   assert.equal(ONYX_PRESET.aggregatorUrl, "https://www.astroteam.site/api/pull");
 
   assert.equal(MAINNET_PRESET.chainId, "gnoland-1");

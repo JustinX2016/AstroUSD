@@ -272,9 +272,16 @@ if ($PasswordFile) {
 
 function Invoke-GnoKeyTx {
     param([string[]]$TxArgs)
-    $fullArgs = @() + $TxArgs
-    if ($HomeDir) { $fullArgs = @("-home=$HomeDir") + $fullArgs }
-    if ($InsecurePasswordStdin) { $fullArgs = @("-insecure-password-stdin") + $fullArgs }
+    $subCount = if ($TxArgs.Count -ge 2 -and $TxArgs[0] -eq "maketx") { 2 } else { 0 }
+    $extraFlags = @()
+    if ($HomeDir) { $extraFlags += "-home=$HomeDir" }
+    if ($InsecurePasswordStdin) { $extraFlags += "-insecure-password-stdin" }
+    if ($subCount -gt 0) {
+        $tail = if ($TxArgs.Count -gt $subCount) { $TxArgs[$subCount..($TxArgs.Count - 1)] } else { @() }
+        $fullArgs = $TxArgs[0..($subCount - 1)] + $extraFlags + $tail
+    } else {
+        $fullArgs = $extraFlags + $TxArgs
+    }
 
     $maxAttempts = 6
     $transientRegex = 'unexpected node|GetBlockNode|invalid sequence|timeout|deadline exceeded|unable to send request|dial tcp|EOF|502|503|504|connection reset|i/o timeout'
@@ -284,11 +291,34 @@ function Invoke-GnoKeyTx {
         $ErrorActionPreference = "Continue"
         try {
             if ($InsecurePasswordStdin) {
-                $out = ($Password + "`n") | & $GnokeyBin @fullArgs 2>&1
+                $gnokeyExe = (Get-Command $GnokeyBin -CommandType Application | Select-Object -First 1).Source
+                if (-not $gnokeyExe) { $gnokeyExe = $GnokeyBin }
+                $psi = [System.Diagnostics.ProcessStartInfo]::new($gnokeyExe)
+                $escapedArgs = foreach ($a in $fullArgs) {
+                    '"' + ($a -replace '(\\*)"', '$1$1\"' -replace '(\\+)$', '$1$1') + '"'
+                }
+                $psi.Arguments = $escapedArgs -join " "
+                $psi.UseShellExecute = $false
+                $psi.RedirectStandardInput = $true
+                $psi.RedirectStandardOutput = $true
+                $psi.RedirectStandardError = $true
+                $psi.StandardOutputEncoding = $Utf8NoBom
+                $psi.StandardErrorEncoding = $Utf8NoBom
+                $proc = [System.Diagnostics.Process]::Start($psi)
+                $bytes = $Utf8NoBom.GetBytes($Password + "`n")
+                $proc.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length)
+                $proc.StandardInput.BaseStream.Flush()
+                $proc.StandardInput.Close()
+                $stdoutTask = $proc.StandardOutput.ReadToEndAsync()
+                $stderrTask = $proc.StandardError.ReadToEndAsync()
+                $proc.WaitForExit()
+                $combined = ($stdoutTask.Result + "`n" + $stderrTask.Result).Trim()
+                $out = if ($combined) { $combined -split "`r?`n" } else { @() }
+                $exitCode = $proc.ExitCode
             } else {
                 $out = & $GnokeyBin @fullArgs 2>&1
+                $exitCode = $LASTEXITCODE
             }
-            $exitCode = $LASTEXITCODE
         } finally {
             $ErrorActionPreference = $prevPref
         }

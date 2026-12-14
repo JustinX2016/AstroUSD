@@ -23,11 +23,11 @@ import (
 const (
 	defaultRPCCSV      = "https://rpc.onyx.testnets.gno.land:443,https://gno.rpc.testnet.cumulo.me:443"
 	defaultNS          = "g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x"
-	defaultEngineRealm = "gno.land/r/" + defaultNS + "/ausd_v2/cdp_engine"
-	defaultSPRealm     = "gno.land/r/" + defaultNS + "/ausd_v2/stability_pool"
-	defaultPSMRealm    = "gno.land/r/" + defaultNS + "/ausd_v2/psm"
-	defaultAUSDRealm   = "gno.land/r/" + defaultNS + "/ausd_v2/ausd"
-	defaultGuardRealm  = "gno.land/r/" + defaultNS + "/ausd_v2/por_guard"
+	defaultEngineRealm = "gno.land/r/" + defaultNS + "/ausd_v3/cdp_engine"
+	defaultSPRealm     = "gno.land/r/" + defaultNS + "/ausd_v3/stability_pool"
+	defaultPSMRealm    = "gno.land/r/" + defaultNS + "/ausd_v3/psm"
+	defaultAUSDRealm   = "gno.land/r/" + defaultNS + "/ausd_v3/ausd"
+	defaultGuardRealm  = "gno.land/r/" + defaultNS + "/ausd_v3/por_guard"
 	defaultPoRRealm    = "gno.land/r/" + defaultNS + "/astrooracle/por_v2"
 )
 

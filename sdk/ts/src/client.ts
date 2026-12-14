@@ -53,16 +53,16 @@ const SAFE_ID_RE = /^[A-Za-z0-9_\-./]{1,64}$/;
 
 /** Default gas budgets per action (oracle verification is the dominant cost). */
 export const GAS_PRESETS = {
-  openVault: 60_000_000,
-  adjustVault: 60_000_000,
-  closeVault: 45_000_000,
+  openVault: 120_000_000,
+  adjustVault: 110_000_000,
+  closeVault: 90_000_000,
   setRateDelegate: 15_000_000,
   spDeposit: 30_000_000,
   spWithdraw: 30_000_000,
   spClaim: 25_000_000,
-  redeem: 80_000_000,
-  psmSwapIn: 50_000_000,
-  psmSwapOut: 30_000_000,
+  redeem: 120_000_000,
+  psmSwapIn: 100_000_000,
+  psmSwapOut: 80_000_000,
   faucet: 10_000_000,
 } as const;
 

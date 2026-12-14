@@ -140,7 +140,7 @@ function buildPreset(params: {
   };
 }
 
-/** Gno.land Onyx testnet — live `oracle_v2` + `por_v2` + `r/<ns>/ausd_v2/*` (with mock bridged tokens). */
+/** Gno.land Onyx testnet — live `oracle_v2` + `por_v2` + `r/<ns>/ausd_v3/*` (with mock bridged tokens). */
 export const ONYX_PRESET: AUSDNetworkConfig = buildPreset({
   id: "onyx",
   label: "Gno.land Onyx Testnet",
@@ -154,7 +154,7 @@ export const ONYX_PRESET: AUSDNetworkConfig = buildPreset({
   faucetUrl: "https://onyx.testnets.gno.land/faucet",
   explorerUrl: "https://gnoscan.io",
   namespace: ONYX_NAMESPACE,
-  prefix: "ausd_v2",
+  prefix: "ausd_v3",
   withMocks: true,
   aggregatorUrl: ASTROORACLE_AGGREGATOR_URL,
   porUrl: ASTROORACLE_POR_URL,
