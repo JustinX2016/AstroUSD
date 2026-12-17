@@ -1,11 +1,12 @@
-import { evaluatePoRHealth } from "@ausd/sdk";
+import { evaluatePoRHealth, ICR_INFINITE } from "@ausd/sdk";
 import {
   Activity,
-  AlertOctagon,
   ArrowUpRight,
   CheckCircle2,
+  Coins,
   ExternalLink,
   Globe,
+  Landmark,
   Radio,
   ShieldCheck,
   ShieldHalf,
@@ -14,7 +15,7 @@ import {
 import { useApp } from "../lib/store";
 import { useI18n } from "../lib/i18n";
 import { ago, compact, fmtUsd8, icrTone, pct, shortAddr } from "../lib/format";
-import { Badge, Card, Dot, PageIntro, SectionTitle, Stat, cx } from "../components/ui";
+import { Badge, Card, Dot, MetricCard, PageIntro, SectionTitle, cx } from "../components/ui";
 
 export function PorMonitorPage() {
   const { view, net } = useApp();
@@ -23,60 +24,56 @@ export function PorMonitorPage() {
   const hasInvariants = view.invariants.length > 0;
   const allOk = hasInvariants && view.invariants.every((i) => i.ok);
   const sumDebt = view.branches.reduce((s, b) => s + b.totalDebt, 0n);
+  const psmActive = Boolean(view.psm.asset.tokenRealm);
+  const ausdSym = net.realms.ausd.includes("astrousd_beta") ? "aUSDb" : "aUSD";
+  const gnotPrice = view.prices["GNOT/USD"] ?? 0n;
 
   return (
     <div className="space-y-6">
-      <PageIntro badge={p.introBadge} title={p.introTitle} subtitle={p.introSub} steps={p.introSteps} />
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        <Card className="card-pad lg:col-span-2" glow={!hasInvariants ? undefined : allOk ? "blue" : "rose"}>
-          <div className="flex items-center gap-4">
-            <div
-              className={cx(
-                "grid h-14 w-14 place-items-center rounded-2xl",
-                !hasInvariants
-                  ? "bg-slate-100 text-slate-500 ring-1 ring-slate-200"
-                  : allOk
-                    ? "bg-emerald-50 text-emerald-600 ring-1 ring-emerald-200"
-                    : "bg-rose-50 text-rose-600 ring-1 ring-rose-200 pulse-danger"
-              )}
-            >
-              {!hasInvariants || allOk ? <ShieldCheck size={30} /> : <AlertOctagon size={30} />}
-            </div>
-            <div>
-              <div className="label">{p.safetyHeader}</div>
-              <div
-                className={cx(
-                  "num text-2xl font-bold",
-                  !hasInvariants ? "text-slate-600" : allOk ? "text-emerald-700" : "text-rose-600"
-                )}
-              >
-                {!hasInvariants ? p.waitingActivation : allOk ? p.allChecksPassed : p.violation}
-              </div>
-              <div className="text-xs text-slate-500">
-                {hasInvariants
-                  ? fmt(p.realmsPassing, { ok: view.invariants.filter((i) => i.ok).length, total: view.invariants.length, chainId: net.chainId })
-                  : fmt(p.liveTarget, { chainId: net.chainId })}
-              </div>
-            </div>
-          </div>
-        </Card>
-        <Card className="card-pad">
-          <Stat label={p.ausdSupply} value={view.deployed ? compact(view.supply, 6) : "—"} sub={fmt(p.chainPrefix, { chainId: net.chainId })} />
-        </Card>
-        <Card className="card-pad">
-          <Stat
-            label={p.cdpDebt}
-            value={view.deployed ? compact(sumDebt, 6) : "—"}
-            sub={view.supply > 0n ? fmt(p.overcollateralized, { pct: pct((sumDebt * 10000n) / view.supply, 1) }) : p.noDebtMinted}
-          />
-        </Card>
-        <Card className="card-pad">
-          <Stat
+      <PageIntro badge={p.introBadge} title={p.introTitle} subtitle={p.introSub} />
+
+      {/* Prominent 4-Card Safety & Solvency Telemetry */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <MetricCard
+          highlight={allOk}
+          tone={!hasInvariants ? "neutral" : allOk ? "ok" : "danger"}
+          icon={<ShieldCheck size={15} />}
+          label={p.safetyHeader}
+          value={!hasInvariants ? p.waitingActivation : allOk ? p.allChecksPassed : p.violation}
+          sub={
+            hasInvariants
+              ? fmt(p.realmsPassing, { ok: view.invariants.filter((i) => i.ok).length, total: view.invariants.length, chainId: net.chainId })
+              : fmt(p.liveTarget, { chainId: net.chainId })
+          }
+        />
+        <MetricCard
+          icon={<Coins size={15} />}
+          label={p.ausdSupply}
+          value={view.deployed ? `${compact(view.supply, 6)} ${ausdSym}` : "—"}
+          sub={fmt(p.chainPrefix, { chainId: net.chainId })}
+        />
+        <MetricCard
+          icon={<Landmark size={15} />}
+          label={p.cdpDebt}
+          value={view.deployed ? `${compact(sumDebt, 6)} ${ausdSym}` : "—"}
+          sub={view.supply > 0n ? fmt(p.overcollateralized, { pct: pct((sumDebt * 10000n) / view.supply, 1) }) : p.noDebtMinted}
+        />
+        {psmActive ? (
+          <MetricCard
+            icon={<ShieldHalf size={15} />}
             label={p.psmBacked}
-            value={view.deployed ? compact(view.psm.minted, 6) : "—"}
+            value={view.deployed ? `${compact(view.psm.minted, 6)} ${ausdSym}` : "—"}
             sub={view.supply > 0n ? fmt(p.capSupply, { pct: pct((view.psm.minted * 10000n) / view.supply, 1) }) : p.cap25Supply}
           />
-        </Card>
+        ) : (
+          <MetricCard
+            tone={gnotPrice > 0n ? "blue" : "neutral"}
+            icon={<Activity size={15} />}
+            label="GNOT / USD"
+            value={gnotPrice > 0n ? fmtUsd8(gnotPrice, 4) : "—"}
+            sub={`${view.porMeta.threshold}-of-${view.porMeta.signerCount} Signers · AstroOracle`}
+          />
+        )}
       </div>
 
       <div className="grid gap-6 lg:grid-cols-12">
@@ -115,7 +112,7 @@ function PorTable() {
         right={<Badge tone={view.porLive ? "ok" : "warn"}>{view.porLive ? p.liveOnChain : p.step0Pending}</Badge>}
       />
       {view.por.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-200 bg-[#F4F8FF]/60 p-6 text-center text-sm text-slate-600">
+        <div className="rounded-xl border border-[#DBEAFE] bg-[#F4F8FF]/70 px-4 py-3 text-xs text-slate-600 sm:text-sm">
           {view.porLive ? p.porEmptyActive : fmt(p.porEmptyAwaiting, { realm: net.porRealm })}
         </div>
       ) : (
@@ -176,27 +173,32 @@ function PorTable() {
           </table>
         </div>
       )}
-      <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        {view.branches.map((b) => (
-          <div key={b.preset.branchId} className="rounded-xl border border-[#DBEAFE] bg-[#F4F8FF] p-3">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-semibold text-slate-900">{fmt(p.branchTcr, { sym: b.preset.symbol })}</span>
-              <span
-                className={cx(
-                  "num font-bold",
-                  b.tcrBps === 0n ? "text-slate-500" : icrTone(b.tcrBps, b.preset.mcrBps, b.preset.ccrBps) === "ok" ? "text-emerald-700" : "text-amber-700"
-                )}
-              >
-                {b.tcrBps > 0n ? pct(b.tcrBps, 1) : "—"}
-              </span>
-            </div>
-            <div className="mt-1 text-xs text-slate-500">
-              {t.common.minShort} {pct(b.preset.mcrBps, 0)} · {t.common.safeTargetShort} {pct(b.preset.ccrBps, 0)} ·{" "}
-              {t.common.emergencyFloorShort} {pct(b.preset.scrBps, 0)} ·{" "}
-              {b.priceUsd8 > 0n ? fmtUsd8(b.priceUsd8, b.priceUsd8 > 10_000_000_000n ? 0 : 4) : p.priceMissing}
-            </div>
-          </div>
-        ))}
+      <div className={cx("mt-4 grid gap-3", view.branches.filter((b) => b.registered).length > 1 ? "sm:grid-cols-2" : "grid-cols-1")}>
+        {view.branches
+          .filter((b) => b.registered)
+          .map((b) => {
+            const hasTcr = b.totalDebt > 0n && b.tcrBps > 0n && b.tcrBps < ICR_INFINITE;
+            return (
+              <div key={b.preset.branchId} className="rounded-xl border border-[#DBEAFE] bg-[#F4F8FF] p-3.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-semibold text-slate-900">{fmt(p.branchTcr, { sym: b.preset.symbol })}</span>
+                  <span
+                    className={cx(
+                      "num text-base font-bold",
+                      !hasTcr ? "text-emerald-700" : icrTone(b.tcrBps, b.preset.mcrBps, b.preset.ccrBps) === "ok" ? "text-emerald-700" : "text-amber-700"
+                    )}
+                  >
+                    {hasTcr ? pct(b.tcrBps, 1) : t.common.readyNoDebt}
+                  </span>
+                </div>
+                <div className="mt-1 text-xs text-slate-500">
+                  {t.common.minShort} {pct(b.preset.mcrBps, 0)} · {t.common.safeTargetShort} {pct(b.preset.ccrBps, 0)} ·{" "}
+                  {t.common.emergencyFloorShort} {pct(b.preset.scrBps, 0)} ·{" "}
+                  {b.priceUsd8 > 0n ? fmtUsd8(b.priceUsd8, b.priceUsd8 > 10_000_000_000n ? 0 : 4) : p.priceMissing}
+                </div>
+              </div>
+            );
+          })}
       </div>
     </Card>
   );
@@ -318,12 +320,14 @@ function PerpCta() {
       <div className="label text-[#0B63F6]">{p.ecosystemEyebrow}</div>
       <h3 className="mt-1 text-lg font-semibold text-slate-900">{p.ecosystemTitle}</h3>
       <p className="mt-1 text-sm text-slate-600">{p.ecosystemBody}</p>
-      <div className="num mt-3 text-xs text-slate-500">
-        {fmt(p.yourBalance, {
-          bal: compact(view.wallet.ausd, 6),
-          addr: view.caller ? shortAddr(view.caller) : t.common.connectAdena,
-        })}
-      </div>
+      {view.caller && (
+        <div className="num mt-3 text-xs text-slate-500">
+          {fmt(p.yourBalance, {
+            bal: compact(view.wallet.ausd, 6),
+            addr: shortAddr(view.caller),
+          })}
+        </div>
+      )}
       <a href={net.astroPerpUrl} target="_blank" rel="noreferrer" className="btn-primary mt-4 w-full">
         {p.useAstroPerp} <ArrowUpRight size={16} />
       </a>

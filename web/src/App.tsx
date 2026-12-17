@@ -10,7 +10,6 @@ import {
   PiggyBank,
   Scale,
   ShieldCheck,
-  Wallet,
   X,
   XCircle,
 } from "lucide-react";
@@ -42,7 +41,7 @@ function tabFromHash(): AppTab {
 }
 
 function Shell() {
-  const { view, net, client, wallet, connect, request, toasts, toast, dismissToast } = useApp();
+  const { view, net, client, wallet, request, toasts, dismissToast } = useApp();
   const { t, fmt } = useI18n();
   const [tab, setTab] = useState<AppTab>(tabFromHash);
 
@@ -113,23 +112,16 @@ function Shell() {
             })}
           </nav>
 
-          {/* On-chain Wallet & Testnet Faucets bar (interactive dApp tabs) */}
-          {!isEditorial && (
+          {/* Connected Wallet Balances & Testnet Faucets strip (only when needed) */}
+          {!isEditorial && (wallet || net.faucetUrl || net.realms.mockWeth || net.realms.mockIbcUsdc) && (
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              {wallet ? (
-                <span className="num rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-slate-700 shadow-2xs">
+              {wallet && (
+                <span className="num rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-medium text-slate-700 shadow-2xs">
                   {fmtTok(view.wallet.ugnot, 6, 1)} GNOT
                   {net.realms.mockWeth ? ` · ${fmtTok(view.wallet.weth, wethDec, 2)} wETH` : ""}
                   {net.realms.mockIbcUsdc ? ` · ${fmtTok(view.wallet.ibcusdc, 6, 0)} ibcUSDC` : ""}
                   {` · ${fmtAusd(view.wallet.ausd, 2)} ${ausdSym}`}
                 </span>
-              ) : (
-                <button
-                  className="btn-ghost !px-2.5 !py-1.5 text-xs"
-                  onClick={() => connect().catch((e: Error) => toast({ kind: "error", title: "Adena", detail: e.message }))}
-                >
-                  <Wallet size={13} /> {t.common.connectAdena}
-                </button>
               )}
               {net.faucetUrl || net.realms.mockWeth || net.realms.mockIbcUsdc ? (
                 <span className="hidden text-[11px] font-medium text-slate-400 md:inline">· {t.nav.faucetsHint}</span>

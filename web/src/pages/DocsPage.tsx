@@ -14,8 +14,10 @@ import {
 import { ONYX_NAMESPACE, MAINNET_NAMESPACE } from "@ausd/sdk";
 import { useI18n } from "../lib/i18n";
 import { Badge, Note, cx } from "../components/ui";
+import { UserGuide } from "../components/UserGuide";
 
 const SECTION_ICONS = {
+  guide: BookOpen,
   overview: BookOpen,
   architecture: Layers,
   mechanics: Sliders,
@@ -42,7 +44,7 @@ const RISK_VALUES: [string, string, string][] = [
   ["GNOT/USD (8 dec)", "ETH/USD (8 dec)", "USDC/USD (8 dec)"],
   ["None (Native L1)", "WETH_BRIDGE >= 100%", "IBCUSDC_BRIDGE >= 100%"],
   ["150% / 180% / 115%", "125% / 150% / 110%", "Depeg Guard >= $0.985"],
-  ["100 / 10 aUSD", "100 / 10 aUSD", "Fee 0.10% In / 0.10% Out"],
+  ["2 / 0.5 aUSDb (Beta) · 100 / 10 (Onyx)", "100 / 10 aUSD", "Fee 0.10% In / 0.10% Out"],
   ["5.0% / 0.5%", "4.5% / 0.5%", "N/A"],
   ["0.50%–50% / 7d", "0.50%–50% / 7d", "N/A"],
   ["500,000 aUSD", "500,000 aUSD", "min(250k, 25% supply)"],
@@ -71,18 +73,18 @@ await executeManifest(window.adena!, manifest, {
 const CLI_SNIPPET = `# 1. Verify all 4 stacks (Gno + Go CGO=0 + TS SDK + Web)
 .\\scripts\\test-all.ps1
 
-# 2. Pre-Flight Step 0: stage & deploy por_v2 on onyx-1
-.\\scripts\\deploy-por-v2-onyx.ps1 -StageOnly
-.\\scripts\\deploy-por-v2-onyx.ps1 -KeyName deployer
+# 2. Mainnet (gnoland-1): stage, deploy & bootstrap 9 core astrousd_beta packages
+.\\scripts\\deploy-mainnet.ps1 -StageOnly
+.\\scripts\\deploy-mainnet.ps1 -KeyName deployer -Bootstrap
 
-# 3. Stage, deploy Levels 1-4 DAG & bootstrap branches/PSM on onyx-1
+# 3. Onyx Testnet (onyx-1): stage, deploy & bootstrap ausd_v3 + mocks
 .\\scripts\\deploy-onyx.ps1 -StageOnly
 .\\scripts\\deploy-onyx.ps1 -KeyName deployer -Bootstrap`;
 
 export function DocsPage() {
   const { t } = useI18n();
   const d = t.docs;
-  const [active, setActive] = useState<string>("overview");
+  const [active, setActive] = useState<string>("guide");
 
   const jump = (id: string) => {
     setActive(id);
@@ -142,8 +144,13 @@ export function DocsPage() {
 
         {/* Main documentation body */}
         <article className="space-y-10 lg:col-span-9">
+          {/* 0. Illustrated Step-by-Step User Guide */}
+          <DocSection id="guide" eyebrow={d.sections[0].eyebrow} title={d.sections[0].title}>
+            <UserGuide variant="interactive" />
+          </DocSection>
+
           {/* 1. Overview & Problems */}
-          <DocSection id="overview" eyebrow={d.sections[0].eyebrow} title={d.sections[0].title}>
+          <DocSection id="overview" eyebrow={d.sections[1].eyebrow} title={d.sections[1].title}>
             <p className="text-sm leading-relaxed text-slate-600 sm:text-base">{d.s1Body}</p>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               {d.s1Cards.map((c) => (
@@ -156,7 +163,7 @@ export function DocsPage() {
           </DocSection>
 
           {/* 2. Architecture & DAG */}
-          <DocSection id="architecture" eyebrow={d.sections[1].eyebrow} title={d.sections[1].title}>
+          <DocSection id="architecture" eyebrow={d.sections[2].eyebrow} title={d.sections[2].title}>
             <div className="overflow-hidden rounded-2xl border border-[#DBEAFE] bg-[#F4F8FF] p-2">
               <img src="/assets/ausd-architecture.jpg" alt={d.s2ImgAlt} className="w-full rounded-xl" />
             </div>
@@ -184,7 +191,7 @@ export function DocsPage() {
           </DocSection>
 
           {/* 3. Protocol Mechanics */}
-          <DocSection id="mechanics" eyebrow={d.sections[2].eyebrow} title={d.sections[2].title}>
+          <DocSection id="mechanics" eyebrow={d.sections[3].eyebrow} title={d.sections[3].title}>
             <div className="space-y-4 text-sm leading-relaxed text-slate-600">
               <div className="rounded-xl border border-slate-200 bg-white p-4">
                 <h3 className="font-bold text-slate-900">{d.s3RoundingTitle}</h3>
@@ -208,7 +215,7 @@ export function DocsPage() {
           </DocSection>
 
           {/* 4. Security Model & Audit Log */}
-          <DocSection id="security" eyebrow={d.sections[3].eyebrow} title={d.sections[3].title}>
+          <DocSection id="security" eyebrow={d.sections[4].eyebrow} title={d.sections[4].title}>
             <div className="overflow-hidden rounded-2xl border border-[#DBEAFE] bg-[#F4F8FF] p-2">
               <img src="/assets/ausd-por-shield.jpg" alt={d.s4ImgAlt} className="w-full rounded-xl" />
             </div>
@@ -228,25 +235,30 @@ export function DocsPage() {
               ))}
             </ol>
 
-            <h3 className="mt-6 text-base font-bold text-slate-900">{d.s4AuditTitle}</h3>
-            <div className="mt-2.5 space-y-2.5">
-              {d.auditFixes.map((fix) => (
-                <div key={fix.title} className="rounded-xl border border-slate-200 bg-white p-4">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge tone={fix.severity === "CRITICAL" ? "danger" : fix.severity === "HIGH" ? "warn" : "info"}>
-                      {fix.severity}
-                    </Badge>
-                    <span className="num text-xs font-semibold text-[#0B63F6]">{fix.ref}</span>
-                    <span className="text-sm font-bold text-slate-900">{fix.title}</span>
+            <details className="mt-6 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+              <summary className="flex cursor-pointer select-none flex-wrap items-center justify-between gap-2 text-sm font-bold text-slate-900">
+                <span>{d.s4AuditTitle}</span>
+                <Badge tone="ok">{d.auditFixes.length} / {d.auditFixes.length} Verified</Badge>
+              </summary>
+              <div className="mt-3 space-y-2.5">
+                {d.auditFixes.map((fix) => (
+                  <div key={fix.title} className="rounded-xl border border-slate-200 bg-white p-4">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge tone={fix.severity === "CRITICAL" ? "danger" : fix.severity === "HIGH" ? "warn" : "info"}>
+                        {fix.severity}
+                      </Badge>
+                      <span className="num text-xs font-semibold text-[#0B63F6]">{fix.ref}</span>
+                      <span className="text-sm font-bold text-slate-900">{fix.title}</span>
+                    </div>
+                    <p className="mt-1.5 text-xs leading-relaxed text-slate-600 sm:text-sm">{fix.detail}</p>
                   </div>
-                  <p className="mt-1.5 text-xs leading-relaxed text-slate-600 sm:text-sm">{fix.detail}</p>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            </details>
           </DocSection>
 
           {/* 5. Risk Parameters & Real-Yield Tokenomics */}
-          <DocSection id="risk" eyebrow={d.sections[4].eyebrow} title={d.sections[4].title}>
+          <DocSection id="risk" eyebrow={d.sections[5].eyebrow} title={d.sections[5].title}>
             <div className="overflow-hidden rounded-2xl border border-[#DBEAFE] bg-[#F4F8FF] p-2">
               <img src="/assets/ausd-peg-flywheel.jpg" alt={d.s5ImgAlt} className="w-full rounded-xl" />
             </div>
@@ -275,7 +287,7 @@ export function DocsPage() {
           </DocSection>
 
           {/* 6. Onyx Paths & Quickstart */}
-          <DocSection id="quickstart" eyebrow={d.sections[5].eyebrow} title={d.sections[5].title}>
+          <DocSection id="quickstart" eyebrow={d.sections[6].eyebrow} title={d.sections[6].title}>
             <div className="overflow-x-auto rounded-xl border border-slate-200">
               <table className="w-full min-w-[560px] text-left text-xs">
                 <thead className="bg-[#F4F8FF] text-slate-700">

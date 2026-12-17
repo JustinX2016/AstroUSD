@@ -6,15 +6,17 @@ import {
   collValueUsd8,
   rateChangeFeeAusd,
   formatUnits,
+  ICR_INFINITE,
   ONYX_NAMESPACE,
 } from "@ausd/sdk";
-import { Bot, ChevronDown, Coins, Droplets, Landmark, Lock, ShieldAlert, ShieldCheck, Sliders, Wallet, X } from "lucide-react";
+import { Activity, BookOpen, Bot, ChevronDown, Coins, Droplets, Landmark, Lock, ShieldAlert, ShieldCheck, Sliders, Wallet, X } from "lucide-react";
 import { useApp } from "../lib/store";
 import { useI18n } from "../lib/i18n";
 import type { BranchView, UserVault } from "../lib/view";
 import { fmtAusd, fmtTok, fmtUsd8, icrTone, pct, safeParse, compact, shortAddr } from "../lib/format";
 import { RedemptionRiskBar } from "../components/RedemptionRiskBar";
-import { AmountInput, Badge, Card, HealthMeter, InfoTip, Note, PageIntro, Row, SectionTitle, Stat, Toggle, TokenIcon, cx, Segmented } from "../components/ui";
+import { AmountInput, Badge, Card, HealthMeter, InfoTip, MetricCard, Note, PageIntro, Row, SectionTitle, Stat, Toggle, TokenIcon, cx, Segmented } from "../components/ui";
+import { UserGuide } from "../components/UserGuide";
 
 const KEEPER_ADDRESS: string = (import.meta.env.VITE_AUSD_KEEPER_ADDR as string | undefined) || ONYX_NAMESPACE;
 
@@ -23,20 +25,102 @@ function walletBal(view: ReturnType<typeof useApp>["view"], b: BranchView) {
 }
 
 export function VaultsPage() {
-  const { view } = useApp();
-  const { t } = useI18n();
+  const { view, net } = useApp();
+  const { t, fmt } = useI18n();
   const v = t.vaults;
-  const [branchId, setBranchId] = useState(view.branches[0]?.preset.branchId ?? "ugnot");
-  const b = view.branches.find((x) => x.preset.branchId === branchId) ?? view.branches[0]!;
+  const [guideOpen, setGuideOpen] = useState(false);
+
+  const activeBranches = useMemo(() => {
+    const reg = view.branches.filter((b) => b.registered);
+    return reg.length > 0 ? reg : view.branches;
+  }, [view.branches]);
+  const upcomingBranches = useMemo(() => view.branches.filter((b) => !b.registered), [view.branches]);
+
+  const [branchId, setBranchId] = useState(activeBranches[0]?.preset.branchId ?? "ugnot");
+  useEffect(() => {
+    if (activeBranches.length > 0 && !activeBranches.some((x) => x.preset.branchId === branchId)) {
+      setBranchId(activeBranches[0]!.preset.branchId);
+    }
+  }, [activeBranches, branchId]);
+
+  const b = activeBranches.find((x) => x.preset.branchId === branchId) ?? activeBranches[0]!;
+  const ausdSym = net.realms.ausd.includes("astrousd_beta") ? "aUSDb" : "aUSD";
+  const hasTcr = b.totalDebt > 0n && b.tcrBps > 0n && b.tcrBps < ICR_INFINITE;
 
   return (
     <div className="space-y-6">
-      <PageIntro badge={v.introBadge} title={v.introTitle} subtitle={v.introSub} steps={v.introSteps} />
-      <div className="grid gap-4 md:grid-cols-2">
-        {view.branches.map((br) => (
-          <BranchCard key={br.preset.branchId} b={br} active={br.preset.branchId === branchId} onClick={() => setBranchId(br.preset.branchId)} />
-        ))}
+      <PageIntro
+        badge={v.introBadge}
+        title={v.introTitle}
+        subtitle={v.introSub}
+        right={
+          <button
+            type="button"
+            onClick={() => setGuideOpen((o) => !o)}
+            className="btn-ghost !px-3.5 !py-2 text-xs"
+          >
+            <BookOpen size={14} className="text-[#0B63F6]" />
+            {guideOpen ? t.guide.toggleClose : t.guide.toggleOpen}
+            <ChevronDown size={13} className={cx("transition-transform", guideOpen && "rotate-180")} />
+          </button>
+        }
+      />
+
+      {guideOpen && <UserGuide variant="compact" initialStep={1} />}
+
+      {/* Prominent 4-Card Selected Branch Metrics */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <MetricCard
+          highlight
+          tone="blue"
+          icon={<Activity size={15} />}
+          label={`${b.preset.symbol} · ${v.price}`}
+          value={b.priceUsd8 > 0n ? fmtUsd8(b.priceUsd8, b.priceUsd8 > 100_000_000_00n ? 0 : 4) : "—"}
+          sub={b.preset.oracleFeedId}
+        />
+        <MetricCard
+          icon={<Coins size={15} />}
+          label={v.debt}
+          value={`${compact(b.totalDebt, 6)} ${ausdSym}`}
+          sub={fmt(v.capPrefix, { cap: `${compact(b.preset.debtCapAusd, 6)} ${ausdSym}` })}
+        >
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100">
+            <div
+              className="h-full rounded-full bg-linear-to-r from-[#0B63F6] to-[#0284C7]"
+              style={{ width: `${Math.min(100, Number((b.totalDebt * 10000n) / (b.preset.debtCapAusd || 1n)) / 100)}%` }}
+            />
+          </div>
+        </MetricCard>
+        <MetricCard
+          tone={hasTcr ? icrTone(b.tcrBps, b.preset.mcrBps, b.preset.ccrBps) === "ok" ? "ok" : "warn" : "ok"}
+          icon={<ShieldCheck size={15} />}
+          label={v.tcr}
+          value={hasTcr ? pct(b.tcrBps, 0) : t.common.readyNoDebt}
+          sub={`${t.common.minShort} ${pct(b.preset.mcrBps, 0)} · ${t.common.safeTargetShort} ${pct(b.preset.ccrBps, 0)}`}
+        />
+        <MetricCard
+          icon={<Landmark size={15} />}
+          label={v.avgRate}
+          value={b.avgRateBps > 0 ? pct(b.avgRateBps) : t.common.readyNoDebt}
+          sub={fmt(v.vaultsCount, { count: b.vaultCount })}
+        />
       </div>
+
+      {activeBranches.length > 1 && (
+        <div className="grid gap-4 md:grid-cols-2">
+          {activeBranches.map((br) => (
+            <BranchCard key={br.preset.branchId} b={br} active={br.preset.branchId === b.preset.branchId} onClick={() => setBranchId(br.preset.branchId)} />
+          ))}
+        </div>
+      )}
+
+      {upcomingBranches.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#DBEAFE] bg-[#F4F8FF]/70 px-3.5 py-2 text-xs text-slate-600">
+          <Badge tone="info">{t.common.upcomingPhase2}</Badge>
+          <span>{upcomingBranches.map((u) => `${u.preset.symbol} (${u.preset.branchId})`).join(" · ")}</span>
+        </div>
+      )}
+
       <div className="grid gap-6 lg:grid-cols-12">
         <div className="lg:col-span-7">
           <OpenVaultForm key={b.preset.branchId} b={b} />
@@ -357,26 +441,49 @@ function OpenVaultForm({ b }: { b: BranchView }) {
         )}
       </div>
 
-      <div className="mt-4 grid gap-x-8 sm:grid-cols-2">
+      {/* Prominent 3-Tile Live Position Quote Banner */}
+      <div className="mt-4 grid grid-cols-3 gap-2.5 rounded-2xl border border-[#DBEAFE] bg-[#F4F8FF]/80 p-3.5">
         <div>
-          <Row k={v.collateralValue} v={hasPrice ? fmtUsd8(value, 2) : "—"} />
-          <Row k={v.totalDebt} v={`${fmtAusd(debt)} aUSD`} />
-          <Row k={v.annualInterest} v={`${fmtAusd(annualInterest)} aUSD`} />
+          <div className="label flex items-center gap-1 !text-[10px]">
+            {v.collateralRatio}
+            <InfoTip text={v.tipCollateralRatio} />
+          </div>
+          <div
+            className={cx(
+              "num mt-1 text-lg font-extrabold sm:text-xl",
+              debt > 0n && hasPrice
+                ? meterTone === "ok"
+                  ? "text-emerald-700"
+                  : meterTone === "warn"
+                    ? "text-amber-700"
+                    : "text-rose-600"
+                : "text-slate-400"
+            )}
+          >
+            {debt > 0n && hasPrice ? pct(icr) : "—"}
+          </div>
         </div>
         <div>
-          <Row
-            k={v.collateralRatio}
-            tip={v.tipCollateralRatio}
-            v={debt > 0n && hasPrice ? pct(icr) : "—"}
-            tone={debt > 0n && hasPrice ? meterTone : undefined}
-          />
-          <Row
-            k={fmt(v.liqPrice, { mcr: pct(b.preset.mcrBps, 0) })}
-            tip={v.tipLiqPrice}
-            v={debt > 0n ? fmtUsd8(liqPrice, 4) : "—"}
-          />
-          <Row k={v.gasReserveRefund} tip={v.tipGasReserve} v={`${fmtAusd(b.preset.liqGasReserveAusd, gasResDec)} aUSD`} />
+          <div className="label flex items-center gap-1 !text-[10px]">
+            {fmt(v.liqPrice, { mcr: pct(b.preset.mcrBps, 0) })}
+            <InfoTip text={v.tipLiqPrice} />
+          </div>
+          <div className="num mt-1 text-lg font-extrabold text-slate-900 sm:text-xl">
+            {debt > 0n ? fmtUsd8(liqPrice, 4) : "—"}
+          </div>
         </div>
+        <div>
+          <div className="label !text-[10px]">{v.totalDebt}</div>
+          <div className="num mt-1 text-lg font-extrabold text-[#0B63F6] sm:text-xl">
+            {debt > 0n ? fmtAusd(debt) : "—"}
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-3 grid gap-x-8 text-xs sm:grid-cols-2">
+        <Row k={v.collateralValue} v={hasPrice ? fmtUsd8(value, 2) : "—"} />
+        <Row k={v.gasReserveRefund} tip={v.tipGasReserve} v={`${fmtAusd(b.preset.liqGasReserveAusd, gasResDec)} aUSD`} />
+        <Row k={v.annualInterest} v={`${fmtAusd(annualInterest)} aUSD`} />
       </div>
       {debt > 0n && hasPrice && (
         <div className="mt-3 space-y-2">

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   evaluatePoRHealth,
   evaluatePsmGates,
@@ -8,25 +8,97 @@ import {
   quotePsmSwapOut,
   quoteRedemption,
 } from "@ausd/sdk";
-import { ArrowDownUp, ArrowRightLeft, Crown, Droplets, Scale, ShieldCheck, Wallet } from "lucide-react";
+import { Activity, ArrowDownUp, ArrowRightLeft, BookOpen, ChevronDown, Coins, Crown, Droplets, Scale, ShieldCheck, Wallet } from "lucide-react";
 import { useApp } from "../lib/store";
 import { useI18n } from "../lib/i18n";
 import { compact, fmtAusd, fmtTok, fmtUsd8, pct, safeParse } from "../lib/format";
-import { AmountInput, Badge, Card, GateLight, InfoTip, Note, PageIntro, Row, SectionTitle, Segmented, TokenIcon, cx } from "../components/ui";
-
-const GNOSWAP_AUSD_PRICE_USD8 = 99_650_000n;
-const GNOSWAP_FEE_BPS = 30n;
+import { AmountInput, Badge, Card, GateLight, InfoTip, MetricCard, Note, PageIntro, Row, SectionTitle, Segmented, TokenIcon, cx } from "../components/ui";
+import { UserGuide } from "../components/UserGuide";
 
 export function RedeemPsmPage() {
+  const { view, net } = useApp();
   const { t } = useI18n();
   const r = t.redeem;
+  const [guideOpen, setGuideOpen] = useState(false);
+
+  const activeBranches = useMemo(() => {
+    const reg = view.branches.filter((b) => b.registered);
+    return reg.length > 0 ? reg : view.branches;
+  }, [view.branches]);
+  const primaryBranch = activeBranches[0]!;
+  const psmActive = Boolean(view.psm.asset.tokenRealm);
+  const showComparison = activeBranches.length + (psmActive ? 1 : 0) > 1;
+
+  const ausdSym = net.realms.ausd.includes("astrousd_beta") ? "aUSDb" : "aUSD";
+  const gnotPrice = primaryBranch.priceUsd8;
+  const usdcPrice = view.prices[view.psm.asset.oracleFeedId] ?? 0n;
+  const activeDebt = activeBranches.reduce((s, b) => s + b.totalDebt, 0n);
+  const baseQ = quoteRedemption({
+    ausdAmount: 100_000_000n,
+    baseRateBps: primaryBranch.baseRateBps,
+    secSinceLastRedeem: primaryBranch.secSinceRedeem,
+    branchDebtAusd: primaryBranch.totalDebt,
+    priceUsd8: primaryBranch.priceUsd8,
+    collDecimals: primaryBranch.preset.collateralDecimals,
+  });
+
   return (
     <div className="space-y-6">
-      <PageIntro badge={r.introBadge} title={r.introTitle} subtitle={r.introSub} steps={r.introSteps} />
-      <Comparison />
+      <PageIntro
+        badge={r.introBadge}
+        title={r.introTitle}
+        subtitle={r.introSub}
+        right={
+          <button
+            type="button"
+            onClick={() => setGuideOpen((o) => !o)}
+            className="btn-ghost !px-3.5 !py-2 text-xs"
+          >
+            <BookOpen size={14} className="text-[#0B63F6]" />
+            {guideOpen ? t.guide.toggleClose : t.guide.toggleOpen}
+            <ChevronDown size={13} className={cx("transition-transform", guideOpen && "rotate-180")} />
+          </button>
+        }
+      />
+
+      {guideOpen && <UserGuide variant="compact" initialStep={3} />}
+
+      {/* Prominent 4-Card Peg & Redemption Telemetry */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <MetricCard
+          highlight
+          tone="blue"
+          icon={<ArrowRightLeft size={15} />}
+          label={r.redemptionFee}
+          value={pct(baseQ.feeBps)}
+          sub={primaryBranch.preset.symbol}
+        />
+        <MetricCard
+          icon={<Activity size={15} />}
+          label={`${primaryBranch.preset.symbol} Oracle`}
+          value={gnotPrice > 0n ? fmtUsd8(gnotPrice, gnotPrice > 10_000_000_000n ? 0 : 4) : "—"}
+          sub={primaryBranch.preset.oracleFeedId}
+        />
+        <MetricCard
+          icon={<Coins size={15} />}
+          label={r.redeemLabel}
+          value={`${compact(activeDebt, 6)} ${ausdSym}`}
+          sub={activeDebt > 0n ? r.redeemSub : r.noActiveDebt}
+        />
+        <MetricCard
+          tone={usdcPrice >= 98_500_000n ? "ok" : usdcPrice > 0n ? "danger" : "neutral"}
+          icon={<Scale size={15} />}
+          label="USDC / USD"
+          value={usdcPrice > 0n ? fmtUsd8(usdcPrice, 4) : "—"}
+          sub={psmActive ? r.psmRoute : t.common.comingSoonPhase2}
+        />
+      </div>
+
+      {showComparison && <Comparison activeBranches={activeBranches} psmActive={psmActive} />}
+
       <div className="grid gap-6 lg:grid-cols-2">
-        <RedeemPanel />
-        <PsmPanel />
+        <RedeemPanel activeBranches={activeBranches} />
+        <PsmPanel psmActive={psmActive} />
       </div>
     </div>
   );
@@ -53,7 +125,7 @@ function useGates(requested: bigint) {
   });
 }
 
-function Comparison() {
+function Comparison({ activeBranches, psmActive }: { activeBranches: ReturnType<typeof useApp>["view"]["branches"]; psmActive: boolean }) {
   const { view } = useApp();
   const { t, fmt } = useI18n();
   const r = t.redeem;
@@ -62,7 +134,7 @@ function Comparison() {
   const usdc = view.prices["USDC/USD"] ?? 100_000_000n;
   const rows = useMemo(() => {
     const out: { id: string; route: string; venue: string; feeBps: bigint; receive: string; usd8: bigint; available: boolean; note: string }[] = [];
-    for (const b of view.branches) {
+    for (const b of activeBranches) {
       const q = quoteRedemption({
         ausdAmount: amt,
         baseRateBps: b.baseRateBps,
@@ -82,30 +154,22 @@ function Comparison() {
         note: b.totalDebt === 0n ? r.noActiveBranchDebt : r.redeemNote,
       });
     }
-    const so = quotePsmSwapOut(amt, view.psm.asset.tokenDecimals, view.psm.asset.feeOutBps);
-    out.push({
-      id: "psm",
-      route: r.psmRoute,
-      venue: r.venuePsm,
-      feeBps: BigInt(view.psm.asset.feeOutBps),
-      receive: `${fmtTok(so.netOut, 6, 2)} ibcUSDC`,
-      usd8: (so.netOut * usdc) / 1_000_000n,
-      available: !view.psm.paused && so.netOut > 0n && so.netOut <= view.psm.custody,
-      note: so.netOut > view.psm.custody ? r.exceedsCustody : r.psmAlwaysOpen,
-    });
-    const dexGross = (amt * GNOSWAP_AUSD_PRICE_USD8) / 1_000_000n;
-    out.push({
-      id: "dex",
-      route: r.dexRoute,
-      venue: r.dexVenue,
-      feeBps: GNOSWAP_FEE_BPS + 35n,
-      receive: `${formatUnits((dexGross * (10_000n - GNOSWAP_FEE_BPS)) / 10_000n, 8, 2)} USDC`,
-      usd8: (dexGross * (10_000n - GNOSWAP_FEE_BPS)) / 10_000n,
-      available: true,
-      note: r.dexNote,
-    });
+    if (psmActive) {
+      const so = quotePsmSwapOut(amt, view.psm.asset.tokenDecimals, view.psm.asset.feeOutBps);
+      out.push({
+        id: "psm",
+        route: r.psmRoute,
+        venue: r.venuePsm,
+        feeBps: BigInt(view.psm.asset.feeOutBps),
+        receive: `${fmtTok(so.netOut, 6, 2)} ibcUSDC`,
+        usd8: (so.netOut * usdc) / 1_000_000n,
+        available: !view.psm.paused && so.netOut > 0n && so.netOut <= view.psm.custody,
+        note: so.netOut > view.psm.custody ? r.exceedsCustody : r.psmAlwaysOpen,
+      });
+    }
     return out;
-  }, [view, amt, usdc, r, fmt]);
+  }, [activeBranches, psmActive, view.psm, amt, usdc, r, fmt]);
+
   const best = rows.filter((row) => row.available).reduce<string | null>((m, row) => (m === null || row.usd8 > rows.find((x) => x.id === m)!.usd8 ? row.id : m), null);
 
   return (
@@ -157,12 +221,19 @@ function Comparison() {
   );
 }
 
-function RedeemPanel() {
+function RedeemPanel({ activeBranches }: { activeBranches: ReturnType<typeof useApp>["view"]["branches"] }) {
   const { view, request, client, wallet, connect, toast, net } = useApp();
   const { t, fmt } = useI18n();
   const r = t.redeem;
-  const [branchId, setBranchId] = useState(view.branches[0]?.preset.branchId ?? "ugnot");
-  const b = view.branches.find((x) => x.preset.branchId === branchId) ?? view.branches[0]!;
+  const [branchId, setBranchId] = useState(activeBranches[0]?.preset.branchId ?? "ugnot");
+
+  useEffect(() => {
+    if (activeBranches.length > 0 && !activeBranches.some((x) => x.preset.branchId === branchId)) {
+      setBranchId(activeBranches[0]!.preset.branchId);
+    }
+  }, [activeBranches, branchId]);
+
+  const b = activeBranches.find((x) => x.preset.branchId === branchId) ?? activeBranches[0]!;
   const [amtStr, setAmtStr] = useState("500");
   const [maxFee, setMaxFee] = useState(150);
   const amt = safeParse(amtStr, 6);
@@ -182,7 +253,13 @@ function RedeemPanel() {
         icon={<ArrowRightLeft size={18} />}
         title={r.redeemTitle}
         sub={r.redeemSub}
-        right={<Segmented value={branchId} onChange={setBranchId} options={view.branches.map((x) => ({ id: x.preset.branchId, label: x.preset.symbol }))} />}
+        right={
+          activeBranches.length > 1 ? (
+            <Segmented value={branchId} onChange={setBranchId} options={activeBranches.map((x) => ({ id: x.preset.branchId, label: x.preset.symbol }))} />
+          ) : (
+            <Badge tone="info">{b.preset.symbol}</Badge>
+          )
+        }
       />
       <AmountInput
         label={r.redeemLabel}
@@ -281,12 +358,11 @@ function RedeemPanel() {
   );
 }
 
-function PsmPanel() {
+function PsmPanel({ psmActive }: { psmActive: boolean }) {
   const { view, request, client, net, wallet, connect, toast } = useApp();
   const { t, fmt } = useI18n();
   const r = t.redeem;
   const asset = view.psm.asset;
-  const psmActive = Boolean(asset.tokenRealm);
   const [dir, setDir] = useState<"in" | "out">("in");
   const [amtStr, setAmtStr] = useState("1000");
   const amt = safeParse(amtStr, dir === "in" ? asset.tokenDecimals : 6);
@@ -315,15 +391,39 @@ function PsmPanel() {
     });
   };
 
+  // Compact Phase 2 status card on Mainnet before canonical bridged USDC goes live
+  if (!psmActive) {
+    return (
+      <Card className="card-pad flex flex-col justify-between bg-linear-to-br from-[#F4F8FF]/70 via-white to-white">
+        <div>
+          <SectionTitle
+            icon={<ShieldCheck size={18} />}
+            title={r.psmTitle}
+            sub={r.psmSub}
+            right={<Badge tone="info">{t.common.comingSoonPhase2}</Badge>}
+          />
+          <Note tone="info">{t.common.branchNotActiveNote}</Note>
+          <div className="mt-5 divide-y divide-slate-100 rounded-2xl border border-slate-200/80 bg-white px-4 py-1 text-sm">
+            <Row k={r.gatePrice} v={fmtUsd8(feedPriceUsd8, 4)} tone={feedPriceUsd8 >= asset.minFeedUsd8 ? "ok" : "warn"} />
+            <Row k={r.colFee} v={`${pct(asset.feeInBps)} In · ${pct(asset.feeOutBps)} Out`} />
+            <Row k={r.gateHardCap} v={`min(${compact(asset.hardCapAusd, 6)}, ${pct(asset.maxSupplyBps, 0)} supply)`} />
+          </div>
+        </div>
+        <button className="btn-primary mt-6 w-full !py-3" disabled>
+          {t.common.comingSoonPhase2}
+        </button>
+      </Card>
+    );
+  }
+
   return (
-    <Card className="card-pad" glow={!psmActive || gates.swapInAllowed ? undefined : "rose"}>
+    <Card className="card-pad" glow={gates.swapInAllowed ? undefined : "rose"}>
       <SectionTitle
         icon={<ShieldCheck size={18} />}
         title={r.psmTitle}
         sub={r.psmSub}
         right={
           <div className="flex items-center gap-2">
-            {!psmActive && <Badge tone="info">{t.common.comingSoonPhase2}</Badge>}
             {net.realms.mockIbcUsdc && wallet && (
               <button type="button" onClick={claimUsdcFaucet} className="btn-ghost !px-2.5 !py-1 text-xs">
                 <Droplets size={12} /> {t.nav.usdcFaucet}
@@ -340,20 +440,18 @@ function PsmPanel() {
           </div>
         }
       />
-      {psmActive && (
-        <div className="grid grid-cols-2 gap-2.5">
-          {gates.gates.map((g) => {
-            const gateLabels: Record<string, string> = {
-              paused: r.gateActive,
-              por: r.gateReserve,
-              depeg: r.gatePrice,
-              supplyCap: r.gateCap,
-              hardCap: r.gateHardCap,
-            };
-            return <GateLight key={g.id} ok={g.ok} label={gateLabels[g.id] ?? g.label} detail={g.detail} />;
-          })}
-        </div>
-      )}
+      <div className="grid grid-cols-2 gap-2.5">
+        {gates.gates.map((g) => {
+          const gateLabels: Record<string, string> = {
+            paused: r.gateActive,
+            por: r.gateReserve,
+            depeg: r.gatePrice,
+            supplyCap: r.gateCap,
+            hardCap: r.gateHardCap,
+          };
+          return <GateLight key={g.id} ok={g.ok} label={gateLabels[g.id] ?? g.label} detail={g.detail} />;
+        })}
+      </div>
       <div className="mt-4">
         <div className="mb-1 flex justify-between text-xs">
           <span className="label">{r.psmUsage}</span>
@@ -388,12 +486,7 @@ function PsmPanel() {
           v={dir === "in" ? `${fmtAusd(inQ.feeOut, 4)} aUSD` : `${fmtTok(outQ.feeOut, 6, 4)} ibcUSDC`}
         />
       </div>
-      {!psmActive && (
-        <div className="mt-3">
-          <Note tone="info">{t.common.branchNotActiveNote}</Note>
-        </div>
-      )}
-      {psmActive && dir === "in" && effInFee > BigInt(asset.feeInBps) && (
+      {dir === "in" && effInFee > BigInt(asset.feeInBps) && (
         <div className="mt-3">
           <Note tone="info">
             {fmt(r.dynamicDepegFeeNote, {
@@ -403,16 +496,12 @@ function PsmPanel() {
           </Note>
         </div>
       )}
-      {psmActive && dir === "in" && !gates.swapInAllowed && (
+      {dir === "in" && !gates.swapInAllowed && (
         <div className="mt-3">
           <Note tone="danger">{r.swapBlockedNote}</Note>
         </div>
       )}
-      {!psmActive ? (
-        <button className="btn-primary mt-4 w-full !py-3" disabled>
-          {t.common.comingSoonPhase2}
-        </button>
-      ) : !wallet ? (
+      {!wallet ? (
         <button
           className="btn-primary mt-4 w-full !py-3"
           onClick={() => connect().catch((e: Error) => toast({ kind: "error", title: "Adena", detail: e.message }))}
@@ -422,7 +511,7 @@ function PsmPanel() {
       ) : (
         <button
           className="btn-primary mt-4 w-full !py-3"
-          disabled={!view.deployed || !psmActive || amt === 0n || amt > bal || (dir === "in" && !gates.swapInAllowed)}
+          disabled={!view.deployed || amt === 0n || amt > bal || (dir === "in" && !gates.swapInAllowed)}
           onClick={() =>
             dir === "in"
               ? request({
@@ -447,15 +536,13 @@ function PsmPanel() {
         >
           {!view.deployed
             ? fmt(t.common.awaitingDeploy, { chainId: net.chainId })
-            : !psmActive
-              ? t.common.comingSoonPhase2
-              : amt > bal
-                ? t.common.insufficientBalance
-                : dir === "in"
-                  ? gates.swapInAllowed
-                    ? r.swapInBtn
-                    : r.swapInBlockedBtn
-                  : r.swapOutBtn}
+            : amt > bal
+              ? t.common.insufficientBalance
+              : dir === "in"
+                ? gates.swapInAllowed
+                  ? r.swapInBtn
+                  : r.swapInBlockedBtn
+                : r.swapOutBtn}
         </button>
       )}
     </Card>

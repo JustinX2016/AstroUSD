@@ -47,6 +47,9 @@ export interface Dictionary {
     emergencyFloorShort: string;
     showTechnical: string;
     hideTechnical: string;
+    readyNoDebt: string;
+    upcomingPhase2: string;
+    activeOn: string;
   };
   header: {
     subtitle: string;
@@ -190,9 +193,59 @@ export interface Dictionary {
       title: string;
       bodyPrefix: string;
       bodySuffix: string;
+      mainnetBodySuffix: string;
       btnVaults: string;
       btnDocs: string;
     };
+  };
+  guide: {
+    eyebrow: string;
+    title: string;
+    subtitle: string;
+    toggleOpen: string;
+    toggleClose: string;
+    stepOf: string;
+    prev: string;
+    next: string;
+    proTipLabel: string;
+    steps: [
+      {
+        shortTitle: string;
+        title: string;
+        summary: string;
+        bullets: [string, string, string];
+        tip: string;
+        ctaLabel: string;
+        targetTab: "vaults" | "earn" | "redeem" | "por";
+      },
+      {
+        shortTitle: string;
+        title: string;
+        summary: string;
+        bullets: [string, string, string];
+        tip: string;
+        ctaLabel: string;
+        targetTab: "vaults" | "earn" | "redeem" | "por";
+      },
+      {
+        shortTitle: string;
+        title: string;
+        summary: string;
+        bullets: [string, string, string];
+        tip: string;
+        ctaLabel: string;
+        targetTab: "vaults" | "earn" | "redeem" | "por";
+      },
+      {
+        shortTitle: string;
+        title: string;
+        summary: string;
+        bullets: [string, string, string];
+        tip: string;
+        ctaLabel: string;
+        targetTab: "vaults" | "earn" | "redeem" | "por";
+      },
+    ];
   };
   riskBar: {
     title: string;
@@ -524,6 +577,7 @@ export interface Dictionary {
     contents: string;
     sourceSpecs: string;
     sections: [
+      { id: "guide"; label: string; eyebrow: string; title: string },
       { id: "overview"; label: string; eyebrow: string; title: string },
       { id: "architecture"; label: string; eyebrow: string; title: string },
       { id: "mechanics"; label: string; eyebrow: string; title: string },

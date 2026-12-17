@@ -1,27 +1,108 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { formatUnits } from "@ausd/sdk";
-import { ArrowDownToLine, ArrowUpFromLine, Gift, PiggyBank, Repeat, ShieldCheck, Wallet } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, BookOpen, ChevronDown, Coins, Gift, PiggyBank, Repeat, ShieldCheck, Sparkles, TrendingUp, Wallet } from "lucide-react";
 import { useApp } from "../lib/store";
 import { useI18n } from "../lib/i18n";
 import type { BranchView } from "../lib/view";
 import { compact, fmtAusd, fmtTok, pct, safeParse } from "../lib/format";
-import { AmountInput, Badge, Card, Note, PageIntro, Row, SectionTitle, Segmented, Stat, TokenIcon, cx } from "../components/ui";
+import { AmountInput, Badge, Card, MetricCard, Note, PageIntro, Row, SectionTitle, Segmented, Stat, TokenIcon, cx } from "../components/ui";
+import { UserGuide } from "../components/UserGuide";
 
 export function StabilityPoolPage() {
-  const { view } = useApp();
-  const { t } = useI18n();
+  const { view, net } = useApp();
+  const { t, fmt } = useI18n();
   const e = t.earn;
-  const [branchId, setBranchId] = useState(view.branches[0]?.preset.branchId ?? "ugnot");
-  const b = view.branches.find((x) => x.preset.branchId === branchId) ?? view.branches[0]!;
+  const [guideOpen, setGuideOpen] = useState(false);
+
+  const activePools = useMemo(() => {
+    const reg = view.branches.filter((br) => br.registered);
+    return reg.length > 0 ? reg : view.branches;
+  }, [view.branches]);
+  const upcomingPools = useMemo(() => view.branches.filter((br) => !br.registered), [view.branches]);
+
+  const [branchId, setBranchId] = useState(activePools[0]?.preset.branchId ?? "ugnot");
+  useEffect(() => {
+    if (activePools.length > 0 && !activePools.some((x) => x.preset.branchId === branchId)) {
+      setBranchId(activePools[0]!.preset.branchId);
+    }
+  }, [activePools, branchId]);
+
+  const b = activePools.find((x) => x.preset.branchId === branchId) ?? activePools[0]!;
+  const ausdSym = net.realms.ausd.includes("astrousd_beta") ? "aUSDb" : "aUSD";
+  const totalApr = b.sp.interestAprBps + b.sp.liquidationAprBps;
+  const hasYield = b.position.yieldGain > 0n || b.position.collGain > 0n;
 
   return (
     <div className="space-y-6">
-      <PageIntro badge={e.introBadge} title={e.introTitle} subtitle={e.introSub} steps={e.introSteps} />
-      <div className="grid gap-4 md:grid-cols-2">
-        {view.branches.map((br) => (
-          <PoolCard key={br.preset.branchId} b={br} active={br.preset.branchId === branchId} onClick={() => setBranchId(br.preset.branchId)} />
-        ))}
+      <PageIntro
+        badge={e.introBadge}
+        title={e.introTitle}
+        subtitle={e.introSub}
+        right={
+          <button
+            type="button"
+            onClick={() => setGuideOpen((o) => !o)}
+            className="btn-ghost !px-3.5 !py-2 text-xs"
+          >
+            <BookOpen size={14} className="text-[#0B63F6]" />
+            {guideOpen ? t.guide.toggleClose : t.guide.toggleOpen}
+            <ChevronDown size={13} className={cx("transition-transform", guideOpen && "rotate-180")} />
+          </button>
+        }
+      />
+
+      {guideOpen && <UserGuide variant="compact" initialStep={2} />}
+
+      {/* Prominent 4-Card Stability Pool Telemetry */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <MetricCard
+          highlight
+          tone="blue"
+          icon={<TrendingUp size={15} />}
+          label={e.totalApr}
+          value={totalApr > 0n ? pct(totalApr) : "0.00%"}
+          sub={`${e.borrowInterestShare} ${pct(b.sp.interestAprBps)} · +${pct(b.preset.liqSpBonusBps, 1)}`}
+        />
+        <MetricCard
+          icon={<PiggyBank size={15} />}
+          label={e.deposits}
+          value={`${compact(b.sp.totalDeposits, 6)} ${ausdSym}`}
+          sub={
+            b.totalDebt > 0n
+              ? fmt(e.coversDebt, { pct: pct((b.sp.totalDeposits * 10000n) / b.totalDebt, 0) })
+              : t.common.readyNoDebt
+          }
+        />
+        <MetricCard
+          icon={<Coins size={15} />}
+          label={e.compoundedDeposit}
+          value={`${fmtAusd(b.position.compounded)} ${ausdSym}`}
+          sub={fmt(e.poolTitle, { sym: b.preset.symbol })}
+        />
+        <MetricCard
+          tone={hasYield ? "ok" : "neutral"}
+          icon={<Sparkles size={15} />}
+          label={e.ausdYield}
+          value={`${fmtAusd(b.position.yieldGain, 4)} ${ausdSym}`}
+          sub={`+${fmtTok(b.position.collGain, b.preset.collateralDecimals, 4)} ${b.preset.symbol}`}
+        />
       </div>
+
+      {activePools.length > 1 && (
+        <div className="grid gap-4 md:grid-cols-2">
+          {activePools.map((br) => (
+            <PoolCard key={br.preset.branchId} b={br} active={br.preset.branchId === b.preset.branchId} onClick={() => setBranchId(br.preset.branchId)} />
+          ))}
+        </div>
+      )}
+
+      {upcomingPools.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#DBEAFE] bg-[#F4F8FF]/70 px-3.5 py-2 text-xs text-slate-600">
+          <Badge tone="info">{t.common.upcomingPhase2}</Badge>
+          <span>{upcomingPools.map((u) => fmt(e.poolTitle, { sym: u.preset.symbol })).join(" · ")}</span>
+        </div>
+      )}
+
       <div className="grid gap-6 lg:grid-cols-12">
         <div className="space-y-6 lg:col-span-7">
           <DepositPanel key={b.preset.branchId} b={b} />
@@ -249,11 +330,11 @@ function PositionPanel({ b }: { b: BranchView }) {
             : e.posSubDisconnected
         }
       />
-      <div className="grid grid-cols-2 gap-4">
+      <div className={cx("grid gap-4", loss > 0n ? "grid-cols-2" : "grid-cols-3")}>
         <Stat label={e.compoundedDeposit} value={fmtAusd(p.compounded)} sub="aUSD" />
         <Stat label={e.collGain} value={fmtTok(p.collGain, b.preset.collateralDecimals, 5)} sub={b.preset.symbol} tone={p.collGain > 0n ? "blue" : undefined} />
         <Stat label={e.ausdYield} value={fmtAusd(p.yieldGain, 4)} sub={e.claimable} tone={p.yieldGain > 0n ? "blue" : undefined} />
-        <Stat label={e.usedInLiq} value={fmtAusd(loss)} sub={e.usedInLiqSub} />
+        {loss > 0n && <Stat label={e.usedInLiq} value={fmtAusd(loss)} sub={e.usedInLiqSub} />}
       </div>
       <div className="mt-5 grid grid-cols-2 gap-3">
         <button
@@ -302,19 +383,21 @@ function PoolMechanicsCard({ b }: { b: BranchView }) {
   const { t, fmt } = useI18n();
   const e = t.earn;
   return (
-    <Card className="card-pad">
-      <SectionTitle
-        icon={<ShieldCheck size={18} />}
-        title={e.mechanicsTitle}
-        sub={fmt(e.mechanicsSub, { sym: b.preset.symbol, branchId: b.preset.branchId })}
-      />
-      <div className="divide-y divide-slate-100 text-sm">
+    <details className="card p-4 sm:p-5">
+      <summary className="flex cursor-pointer select-none items-center justify-between gap-2 text-sm font-semibold text-slate-900">
+        <span className="inline-flex items-center gap-2">
+          <ShieldCheck size={16} className="text-[#0B63F6]" />
+          {e.mechanicsTitle}
+        </span>
+        <span className="text-xs font-normal text-slate-500">+{pct(b.preset.liqSpBonusBps, 1)} · 75/15/10</span>
+      </summary>
+      <div className="mt-3 divide-y divide-slate-100 text-sm">
         <Row k={e.branchIsolation} v={fmt(e.onlySuffix, { sym: b.preset.symbol, branchId: b.preset.branchId })} />
         <Row k={e.spLiqBonus} v={`+${pct(b.preset.liqSpBonusBps, 1)}`} tone="ok" />
         <Row k={e.cooldownRuleLabel} v={e.cooldownRuleVal} />
         <Row k={e.revenueSplitLabel} v={e.revenueSplitVal} />
         <Row k={e.zeroInflationLabel} v={e.zeroInflationVal} />
       </div>
-    </Card>
+    </details>
   );
 }

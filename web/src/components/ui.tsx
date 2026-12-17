@@ -75,7 +75,7 @@ export function Stat({
       <div className="label">{label}</div>
       <div
         className={cx(
-          "num mt-1 truncate text-xl font-semibold",
+          "num mt-1 truncate text-xl font-bold tracking-tight sm:text-2xl",
           tone === "ok" && "text-emerald-700",
           (tone === "mint" || tone === "blue") && "text-[#0B63F6]",
           tone === "warn" && "text-amber-700",
@@ -86,6 +86,75 @@ export function Stat({
         {value}
       </div>
       {sub && <div className="mt-0.5 truncate text-xs text-slate-500">{sub}</div>}
+    </div>
+  );
+}
+
+export function MetricCard({
+  label,
+  value,
+  sub,
+  icon,
+  badge,
+  tone = "neutral",
+  highlight = false,
+  children,
+}: {
+  label: ReactNode;
+  value: ReactNode;
+  sub?: ReactNode;
+  icon?: ReactNode;
+  badge?: ReactNode;
+  tone?: "neutral" | "blue" | "ok" | "warn" | "danger";
+  highlight?: boolean;
+  children?: ReactNode;
+}) {
+  return (
+    <div
+      className={cx(
+        "card p-4 sm:p-5 transition",
+        highlight &&
+          "border-[#93C5FD] bg-linear-to-br from-[#EFF6FF] via-white to-[#F4F8FF] shadow-[0_14px_34px_-16px_rgba(11,99,246,0.22)]",
+        tone === "danger" && !highlight && "border-rose-200 bg-rose-50/40"
+      )}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="label">{label}</div>
+        {badge ? (
+          badge
+        ) : icon ? (
+          <span
+            className={cx(
+              "grid h-7 w-7 shrink-0 place-items-center rounded-lg border",
+              highlight || tone === "blue"
+                ? "border-[#BFDBFE] bg-[#EFF6FF] text-[#0B63F6]"
+                : tone === "ok"
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                  : tone === "warn"
+                    ? "border-amber-200 bg-amber-50 text-amber-700"
+                    : tone === "danger"
+                      ? "border-rose-200 bg-rose-50 text-rose-600"
+                      : "border-slate-200 bg-slate-50 text-slate-500"
+            )}
+          >
+            {icon}
+          </span>
+        ) : null}
+      </div>
+      <div
+        className={cx(
+          "num mt-2 truncate text-2xl font-extrabold tracking-tight sm:text-3xl",
+          tone === "ok" && "text-emerald-700",
+          tone === "blue" && "text-[#0B63F6]",
+          tone === "warn" && "text-amber-700",
+          tone === "danger" && "text-rose-600",
+          tone === "neutral" && "text-slate-900"
+        )}
+      >
+        {value}
+      </div>
+      {sub && <div className="mt-1 truncate text-xs font-medium text-slate-500">{sub}</div>}
+      {children}
     </div>
   );
 }
@@ -189,11 +258,13 @@ export function PageIntro({
   title,
   subtitle,
   steps,
+  right,
 }: {
   badge?: string;
   title: string;
   subtitle: string;
-  steps: [string, string, string];
+  steps?: [string, string, string];
+  right?: ReactNode;
 }) {
   return (
     <div className="rounded-2xl border border-[#DBEAFE] bg-linear-to-r from-[#F4F8FF] via-white to-[#F4F8FF]/60 p-5 shadow-2xs">
@@ -208,19 +279,23 @@ export function PageIntro({
           <h1 className="text-lg font-bold tracking-tight text-slate-900 sm:text-xl">{title}</h1>
           <p className="mt-1 text-sm text-slate-600">{subtitle}</p>
         </div>
-        <ol className="grid gap-2 sm:grid-cols-3 lg:max-w-xl">
-          {steps.map((step, i) => (
-            <li
-              key={i}
-              className="flex items-start gap-2 rounded-xl border border-[#DBEAFE]/90 bg-white/90 px-3 py-2 text-xs text-slate-700 shadow-2xs"
-            >
-              <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#EFF6FF] text-[11px] font-bold text-[#0B63F6] ring-1 ring-[#BFDBFE]">
-                {i + 1}
-              </span>
-              <span className="leading-snug">{step}</span>
-            </li>
-          ))}
-        </ol>
+        {right ? (
+          <div className="shrink-0">{right}</div>
+        ) : steps ? (
+          <ol className="grid gap-2 sm:grid-cols-3 lg:max-w-xl">
+            {steps.map((step, i) => (
+              <li
+                key={i}
+                className="flex items-start gap-2 rounded-xl border border-[#DBEAFE]/90 bg-white/90 px-3 py-2 text-xs text-slate-700 shadow-2xs"
+              >
+                <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#EFF6FF] text-[11px] font-bold text-[#0B63F6] ring-1 ring-[#BFDBFE]">
+                  {i + 1}
+                </span>
+                <span className="leading-snug">{step}</span>
+              </li>
+            ))}
+          </ol>
+        ) : null}
       </div>
     </div>
   );

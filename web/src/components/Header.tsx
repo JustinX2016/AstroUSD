@@ -43,10 +43,12 @@ export function Header({ onLogoClick }: { onLogoClick?: () => void }) {
   };
   const Icon = MODE_ICON[mode];
   const gnotPrice = view.prices["GNOT/USD"] ?? 0n;
+  const wethActive = view.branches.some((b) => b.registered && b.preset.branchId === "weth");
   const ethPrice = view.prices["ETH/USD"] ?? 0n;
+  const ausdSym = net.realms.ausd.includes("astrousd_beta") ? "aUSDb" : "aUSD";
 
   return (
-    <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/90 backdrop-blur-xl">
+    <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 backdrop-blur-xl">
       <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3 sm:gap-4 sm:px-6">
         <button
           type="button"
@@ -62,23 +64,28 @@ export function Header({ onLogoClick }: { onLogoClick?: () => void }) {
           </div>
         </button>
 
-        <div className="ml-auto hidden items-center gap-6 text-xs lg:flex">
-          <div>
-            <div className="label">{t.header.ausdSupply}</div>
-            <div className="num text-sm font-semibold text-slate-900">{view.deployed ? compact(view.supply, 6) : "—"}</div>
+        <div className="ml-auto hidden items-center gap-2.5 text-xs lg:flex">
+          <div className="flex items-center gap-2 rounded-xl border border-slate-200/90 bg-[#F8FAFC] px-3 py-1.5">
+            <span className="label !text-[10px]">{t.header.ausdSupply}</span>
+            <span className="num text-sm font-bold text-slate-900">
+              {view.deployed ? `${compact(view.supply, 6)} ${ausdSym}` : "—"}
+            </span>
           </div>
-          <div>
-            <div className="label">GNOT</div>
-            <div className="num text-sm font-semibold text-slate-900">
+          <div className="flex items-center gap-2 rounded-xl border border-[#DBEAFE] bg-[#F4F8FF] px-3 py-1.5">
+            {gnotPrice > 0n && <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />}
+            <span className="label !text-[10px] text-[#1D4ED8]">GNOT</span>
+            <span className="num text-sm font-bold text-[#0B63F6]">
               {gnotPrice > 0n ? `$${(Number(gnotPrice) / 1e8).toFixed(4)}` : "—"}
-            </div>
+            </span>
           </div>
-          <div>
-            <div className="label">ETH</div>
-            <div className="num text-sm font-semibold text-slate-900">
-              {ethPrice > 0n ? `$${(Number(ethPrice) / 1e8).toLocaleString()}` : "—"}
+          {wethActive && (
+            <div className="flex items-center gap-2 rounded-xl border border-slate-200/90 bg-[#F8FAFC] px-3 py-1.5">
+              <span className="label !text-[10px]">ETH</span>
+              <span className="num text-sm font-bold text-slate-900">
+                {ethPrice > 0n ? `$${(Number(ethPrice) / 1e8).toLocaleString()}` : "—"}
+              </span>
             </div>
-          </div>
+          )}
         </div>
 
         {/* Language switcher */}
