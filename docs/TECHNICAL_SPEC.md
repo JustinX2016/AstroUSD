@@ -1,23 +1,23 @@
-# Đặc tả Kỹ thuật Chi tiết — Giao thức Stablecoin aUSD
+# Technical Specification — aUSD Stablecoin Protocol
 
-> **Phiên bản:** v1.0-MVP-Spec  
-> **Mạng mục tiêu:** Gno.land Onyx Testnet (`onyx-1`) & Mainnet (`gnoland-1`)  
-> **Phạm vi:** Native `ugnot` CDP + Isolated Bridged Branches + Capped PSM + `por_v2` Bridge Circuit Breaker
+> **Version:** v1.0-MVP-Spec  
+> **Target Networks:** Gno.land Mainnet (`gnoland-1` · `nym-astro000/astrousd_beta/*`) & Onyx Testnet (`onyx-1` · `ausd_v3/*`)  
+> **Scope:** Native `ugnot` CDP + Isolated Bridged Branches + Capped PSM + `por_v2` Bridge Circuit Breaker
 
 ---
 
-## 1. Tổng quan Kiến trúc & Mô hình Tin cậy
+## 1. Architecture Overview & Trust Model
 
-### 1.1. Nguyên tắc thiết kế trên GnoVM
-1. **Cô lập rủi ro theo từng nhánh (Isolated Collateral Branches):** Mỗi loại tài sản thế chấp (`ugnot`, `wETH`, `wATOM`, tương lai là GnoSwap LP NFT) có `BranchConfig`, `BranchState`, `StabilityPool` và trần nợ (`DebtCapAusd`) riêng biệt. Nếu một tài sản bridge gặp sự cố custody, nhánh đó bị đóng băng hoặc kích hoạt `TriggerBranchShutdown` mà **không lây lan sang nhánh `ugnot`**.
-2. **Thị trường lãi suất tự chủ (Liquity V2 Hybrid + Auto-Rate Delegate):** Người vay tự chọn lãi suất năm (`annualRateBps`) khi mở/điều chỉnh Vault. Khi có lệnh `Redeem`, hệ thống quét các Vault theo **thứ tự lãi suất tăng dần** từ thấp đến cao. Người dùng phổ thông có thể ủy quyền cho `RateDelegate` tự điều chỉnh lãi suất trong khung `[minRateBps, maxRateBps]` mà không trao quyền rút tài sản hay vay thêm.
-3. **Không tự xây Custom Bridge — Dùng tài sản Canonical Bridge + `por_v2` Guard:** `aUSD` nhận token GRC-20 chuẩn `r/nt/grc20reg/v0` từ các cầu nối chính thống (như Union ZK-IBC / `onbloc/gno-ibc`) và sử dụng `r/astrooracle/por_v2` (`AssetType = "BRIDGED"`) làm mạch ngắt tự động trước khi mint hoặc cho phép nạp vào PSM.
-4. **Hợp đồng Bất biến & Quản trị Tối thiểu (Governance-Minimized):** Không tồn tại bất kỳ hàm admin nào cho phép rút tài sản thế chấp của người dùng hoặc tài sản trong Stability Pool. Quyền Admin áp dụng chuyển giao 2 bước (`ProposeAdmin` -> `AcceptAdmin`) và tách riêng quyền `Guardian` chỉ được phép tạm dừng khẩn cấp (`EmergencyPause`).
-5. **Tối ưu Storage Deposit trên GnoVM:** Mọi Vault đã đóng (`CloseVault`) đều xóa hoàn toàn node khỏi `avl.Tree` (kể cả chỉ mục lãi suất) để thu hồi storage deposit và giữ kích thước cây tra cứu gọn nhẹ.
+### 1.1. GnoVM Design Principles
+1. **Isolated Collateral Branches:** Each collateral type (`ugnot`, `wETH`, `wATOM`, and Phase 2 GnoSwap LP NFTs) maintains an independent `BranchConfig`, `BranchState`, `StabilityPool`, and `DebtCapAusd`. If a bridged asset experiences a custody shortfall, only that branch freezes or enters `TriggerBranchShutdown`, with **zero contagion to native `ugnot`**.
+2. **User-Set Interest Rate Market (Liquity V2 Hybrid + Auto-Rate Delegate):** Borrowers choose their own `annualRateBps` when opening or adjusting vaults. `Redeem` processes vaults in **strictly ascending order of interest rate**. Passive users may delegate rate adjustments inside `[minRateBps, maxRateBps]` to a `RateDelegate` without granting withdrawal or borrowing authority.
+3. **Zero Custom Bridge — Canonical Bridged Assets + `por_v2` Guard:** `aUSD` accepts standard `r/nt/grc20reg/v0` tokens from canonical bridges (such as Union ZK-IBC / `onbloc/gno-ibc`) and queries `r/astrooracle/por_v2` (`AssetType = "BRIDGED"`) as an automatic circuit breaker before bridged debt expansion or PSM minting.
+4. **Immutable Custody & Minimized Governance:** No admin function can withdraw user vault collateral, Stability Pool funds, or PSM custody reserves. Admin transfers require two steps (`ProposeAdmin` -> `AcceptAdmin`), while a separate `Guardian` role is restricted to emergency pauses (`EmergencyPause`).
+5. **GnoVM Storage Deposit Efficiency:** `CloseVault`, `LiquidateBatch`, and full `Redeem` purge all vault entries across `vaults`, `ownerVaults`, and `SortedVaultIndex` (`avl.Tree`) to minimize storage footprint and reclaim deposit costs.
 
-### 1.2. Đồ thị phụ thuộc Package & Realm (DAG — Không vòng lặp)
+### 1.2. Acyclic Package & Realm Dependency Graph (DAG)
 
-Trong môi trường triển khai tuần tự của GnoVM (`gnokey maketx addpkg` + khối `inert` kích hoạt `m_enable_pkg`), đồ thị import bắt buộc phải là DAG một chiều:
+Because GnoVM deployments (`gnokey maketx addpkg` -> `inert` activation) resolve imports sequentially, all on-chain code forms a strict one-way DAG:
 
 ```text
 Level 0 (External Live Realms):
@@ -36,7 +36,7 @@ Level 2 (Core Token & Adapters - gno/r/ausd/):
   r/ausd/ausd            ──► grc20/v0, grc20reg/v0, p/ausd/{fp,types}
   r/ausd/oracle_adapter  ──► oracle_v2, gnoswap_twap, p/ausd/fp
   r/ausd/por_guard       ──► por_v2, r/ausd/oracle_adapter, p/ausd/fp
-  r/ausd/mock_bridged    ──► grc20/v0, grc20reg/v0 (Onyx testnet only)
+  r/ausd/mock_bridged    ──► grc20/v0, grc20reg/v0 (Onyx / local devnet only)
 
 Level 3 (State & Accounting Pools):
   r/ausd/stability_pool  ──► r/ausd/ausd, p/ausd/{fp,types,math}
@@ -46,41 +46,41 @@ Level 4 (Orchestration Realms):
   r/ausd/psm             ──► r/ausd/{ausd, oracle_adapter, por_guard}, p/ausd/{fp,types}
 ```
 
-> **Lưu ý kiểm soát vòng lặp:** `stability_pool` chỉ gọi `cdp_engine` qua giao diện cấu hình địa chỉ `engineAddr` (`SetEngineAddress`) hoặc chỉ nhận lời gọi `OffsetDebt` / `DistributeInterest` từ `cdp_engine` (`cur.Previous().Address() == engineAddr`). Khi cần hoàn trả `ugnot` hoặc GRC-20 thanh lý cho người gửi Stability Pool, `cdp_engine` chuyển trực tiếp tài sản thế chấp sang `stability_pool` (`banker` với `ugnot`, `Transfer` với GRC-20) ngay trong giao dịch `LiquidateBatch`. Do đó `stability_pool` **không cần import `cdp_engine`**, đảm bảo DAG tuyệt đối sạch.
+> **Cycle Prevention Note:** `stability_pool` authorizes `cdp_engine` via a stored `engineAddr` (`SetEngineAddress`) and verifies `cur.Previous().Address() == engineAddr` on `OffsetDebt` and `DistributeInterest`. During `LiquidateBatch`, `cdp_engine` pushes collateral directly to `stability_pool` (`banker` for `ugnot`, `Transfer` for GRC-20). Thus `stability_pool` **never imports `cdp_engine`**, keeping the DAG cycle-free.
 
-### 1.3. Chuẩn độ chính xác & Cấu hình Mạng
+### 1.3. Scaling Constants & Network Configuration
 
-| Hằng số | Giá trị | Ý nghĩa |
+| Constant | Value | Meaning |
 | :--- | :--- | :--- |
-| `PriceScale` | `100_000_000` (`1e8`) | Chuẩn giá USD từ `oracle_v2` |
-| `UsdScale` | `100_000_000` (`1e8`) | Giá trị USD kế toán nội bộ |
-| `AusdScale` | `1_000_000` (`1e6`) | `1.000000 aUSD` (khớp với `AstroPerp` & `ugnot`) |
+| `PriceScale` | `100_000_000` (`1e8`) | `oracle_v2` USD price precision |
+| `UsdScale` | `100_000_000` (`1e8`) | Internal accounting USD valuation scale |
+| `AusdScale` | `1_000_000` (`1e6`) | `1.000000 aUSD` (matches `AstroPerp` & `ugnot`) |
 | `UgnotScale` | `1_000_000` (`1e6`) | `1.000000 GNOT` |
-| `UsdToAusdFactor` | `100` (`1e8 / 1e6`) | Hệ số quy đổi giữa `Usd8` và `aUSD 6 dec` |
-| `AccScale` | `1_000_000_000_000_000_000` (`1e18`) | Chỉ số lãi vay tích lũy & hệ số `P`/`S`/`B` của Stability Pool |
-| `ScaleFactor` | `1_000_000_000` (`1e9`) | Bước nâng `Scale` khi `P < 1e9` trong Stability Pool |
+| `UsdToAusdFactor` | `100` (`1e8 / 1e6`) | Conversion factor between `Usd8` and 6-decimal `aUSD` |
+| `AccScale` | `1_000_000_000_000_000_000` (`1e18`) | Interest index and Stability Pool `P`/`S`/`B` fixed-point scale |
+| `ScaleFactor` | `1_000_000_000` (`1e9`) | Stability Pool `Scale` step when `P < 1e9` |
 | `BpsScale` | `10_000` | `100.00% = 10000 bps` |
-| `SecPerYear` | `31_536_000` | `365 * 86400` giây |
+| `SecPerYear` | `31_536_000` | `365 * 86400` seconds |
 
-#### Bảng cấu hình mạng tích hợp
+#### Integrated Network Matrix
 
-| Mạng | Chain ID | Namespace mặc định | `oracle_v2` Realm | `por_v2` Realm |
+| Network | Chain ID | Namespace & Prefix | `oracle_v2` Realm | `por_v2` Realm |
 | :--- | :--- | :--- | :--- | :--- |
-| **Onyx Testnet** | `onyx-1` | `g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x` | `gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/astrooracle/oracle_v2` | `gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/astrooracle/por_v2` *(cần deploy Step 0)* |
-| **Mainnet** | `gnoland-1` | `nym-astro000` | `gno.land/r/nym-astro000/astrooracle/oracle_v2` | `gno.land/r/nym-astro000/astrooracle/por_v2` *(đã deploy)* |
+| **Mainnet** | `gnoland-1` | `nym-astro000` / `astrousd_beta` *(Live)* | `gno.land/r/nym-astro000/astrooracle/oracle_v2` | `gno.land/r/nym-astro000/astrooracle/por_v2` |
+| **Onyx Testnet** | `onyx-1` | `g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x` / `ausd_v3` *(Live)* | `gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/astrooracle/oracle_v2` | `gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/astrooracle/por_v2` |
 | **Local Devnet** | `dev` | `astrousd` | `gno.land/r/astrooracle/oracle_v2` | `gno.land/r/astrooracle/por_v2` |
 
 ---
 
-## 2. Đặc tả Pure Stateless Packages (`gno/p/ausd/`)
+## 2. Pure Stateless Packages (`gno/p/ausd/`)
 
-### 2.1. `p/ausd/fp` (128/192-bit Safe Fixed-Point Arithmetic)
-Kế thừa trực tiếp từ `p/astroperp/fp` trên nền `types_v2.U128` và `types_v2.I128` (`math/bits`, zero float):
-- `AddU64(a, b uint64) (uint64, bool)` và `SubU64(a, b uint64) (uint64, bool)` — bắt buộc dùng cho mọi phép cộng/trừ số dư để chống overflow/underflow (`GNO-C1`).
-- `MulDiv64Floor(a, b, d uint64) (uint64, bool)` và `MulDiv64Ceil(a, b, d uint64) (uint64, bool)`.
-- `MulDivU128x64Floor(x types_v2.U128, mul, div uint64) (types_v2.U128, bool)` và `MulDivU128x64Ceil(...)` (trung gian 192-bit).
-- `NormalizeToScale(amount uint64, fromDec, toDec uint8, roundUp bool) (uint64, bool)` — chuẩn hóa mọi tài sản thế chấp có `CollateralDecimals` tùy ý (`6`, `8`, `18`...) về `UsdScale (1e8)` hoặc `AccScale (1e18)` không mất độ chính xác.
-- `Usd8ToAusd6Floor(usd8 uint64) uint64` (`usd8 / 100`) và `Usd8ToAusd6Ceil(usd8 uint64) uint64` (`(usd8 + 99) / 100`).
+### 2.1. `p/ausd/fp` (128/192-bit Checked Fixed-Point Arithmetic)
+Built atop `types_v2.U128` and `types_v2.I128` (`math/bits`, zero floats):
+- `AddU64(a, b uint64) (uint64, bool)` and `SubU64(a, b uint64) (uint64, bool)` — enforced on all state balance mutations to prevent `uint64` overflow/underflow (`GNO-C1`).
+- `MulDiv64Floor(a, b, d uint64) (uint64, bool)` and `MulDiv64Ceil(a, b, d uint64) (uint64, bool)`.
+- `MulDivU128x64Floor(x types_v2.U128, mul, div uint64) (types_v2.U128, bool)` and `MulDivU128x64Ceil(...)` (192-bit intermediate precision).
+- `NormalizeToScale(amount uint64, fromDec, toDec uint8, roundUp bool) (uint64, bool)` — normalizes collateral across arbitrary decimals (`6`, `8`, `18`...) to `UsdScale (1e8)` or `AccScale (1e18)` safely.
+- `Usd8ToAusd6Floor(usd8 uint64) uint64` (`usd8 / 100`) and `Usd8ToAusd6Ceil(usd8 uint64) uint64` (`(usd8 + 99) / 100`).
 
 ### 2.2. `p/ausd/types` (Canonical Data Structures & Errors)
 
@@ -92,29 +92,29 @@ type BranchKind string
 const (
 	BranchNativeUgnot BranchKind = "NATIVE_UGNOT"
 	BranchBridgedGRC20 BranchKind = "BRIDGED_GRC20"
-	BranchLPNFTFuture BranchKind = "LP_NFT_FUTURE" // Reserved cho Phase 2 GnoSwap CLMM
+	BranchLPNFTFuture BranchKind = "LP_NFT_FUTURE" // Reserved for Phase 2 GnoSwap CLMM
 )
 
 type BranchConfig struct {
 	BranchID              string
 	Kind                  BranchKind
 	Symbol                string
-	TokenRegistryKey      string // Rỗng với ugnot; grc20reg key với GRC-20
-	CollateralDecimals    uint8  // 6 (ugnot/aUSDC), 8 (wBTC), 18 (wETH)...
+	TokenRegistryKey      string // Empty for ugnot; grc20reg key for GRC-20 collateral
+	CollateralDecimals    uint8  // 6 (ugnot/aUSDC), 8 (wETH/wBTC), 18...
 	OracleFeedID          string // "GNOT/USD", "ETH/USD", "ATOM/USD"
-	PoRReserveID          string // Rỗng với NATIVE_UGNOT; e.g. "WETH_BRIDGE" với BRIDGED_GRC20
-	MCRBps                uint64 // e.g. 15000 (150%) cho ugnot, 12500 (125%) cho wETH
+	PoRReserveID          string // Empty for NATIVE_UGNOT; e.g. "WETH_BRIDGE" for BRIDGED_GRC20
+	MCRBps                uint64 // e.g. 15000 (150%) for ugnot, 12500 (125%) for wETH
 	CCRBps                uint64 // e.g. 18000 (180%)
 	SCRBps                uint64 // Shutdown CR, e.g. 11500 (115%)
-	MinDebtAusd           uint64 // 100_000_000 (100 aUSD)
-	LiqGasReserveAusd     uint64 // 10_000_000 (10 aUSD)
+	MinDebtAusd           uint64 // Steady-state 100_000_000 (100 aUSD); Mainnet Beta: 2_000_000 (2 aUSDb)
+	LiqGasReserveAusd     uint64 // Steady-state 10_000_000 (10 aUSD); Mainnet Beta: 500_000 (0.5 aUSDb)
 	LiqSPBonusBps         uint64 // e.g. 500 (5.00%)
 	LiqKeeperTipBps       uint64 // e.g. 50 (0.50%)
-	MinRateBps            uint64 // 50 (0.50%/năm)
-	MaxRateBps            uint64 // 5000 (50.00%/năm)
-	RateCooldownSec       int64  // 604800 (7 ngày)
-	DebtCapAusd           uint64 // Trần nợ tối đa cho riêng branch này
-	RedeemBaseHalfLifeSec int64  // 43200 (12 giờ)
+	MinRateBps            uint64 // 50 (0.50%/year)
+	MaxRateBps            uint64 // 5000 (50.00%/year)
+	RateCooldownSec       int64  // 604800 (7 days)
+	DebtCapAusd           uint64 // Per-branch debt ceiling
+	RedeemBaseHalfLifeSec int64  // 43200 (12 hours)
 	MinRedeemFeeBps       uint64 // 50 (0.50%)
 	MaxRedeemFeeBps       uint64 // 500 (5.00%)
 	MintPaused            bool
@@ -122,30 +122,30 @@ type BranchConfig struct {
 }
 
 type BranchState struct {
-	TotalCollateral     uint64 // Theo CollateralDecimals
+	TotalCollateral     uint64 // In CollateralDecimals
 	TotalPrincipalDebt  uint64 // 1e6
-	BorrowIndex         string // U128 (1e18 = 1.0), tăng liên tục theo tổng lãi tích lũy bình quân gia quyền
+	BorrowIndex         string // U128 (1e18 = 1.0), cumulative weighted borrow index
 	LastAccrualTime     int64
-	RedistCollPerDebt   string // U128 (L_Coll): tích lũy collateral phân bổ lại trên 1 đơn vị debt
-	RedistDebtPerDebt   string // U128 (L_Debt): tích lũy nợ phân bổ lại trên 1 đơn vị debt
-	RedeemBaseRateBps   uint64 // Base rate hiện tại (bps)
+	RedistCollPerDebt   string // U128 (L_Coll): cumulative redistributed collateral per debt unit
+	RedistDebtPerDebt   string // U128 (L_Debt): cumulative redistributed debt per debt unit
+	RedeemBaseRateBps   uint64 // Current redemption base rate (bps)
 	LastRedeemTime      int64
-	ShutdownPriceUsd8   uint64 // Giá đóng băng khi Shutdown = true
-	ShutdownCollPerAusd string // Tỷ lệ chia collateral cố định khi Shutdown
+	ShutdownPriceUsd8   uint64 // Frozen price when Shutdown == true
+	ShutdownCollPerAusd string // Fixed collateral-per-aUSD shutdown payout ratio
 }
 
 type Vault struct {
 	ID                 uint64
 	BranchID           string
 	Owner              address
-	Collateral         uint64 // Nguyên gốc theo CollateralDecimals
-	PrincipalDebt      uint64 // Gốc nợ + lãi đã chốt lần tương tác cuối (1e6)
-	LiqGasReserveAusd  uint64 // Cọc gas thanh lý (1e6)
-	AnnualRateBps      uint64 // Lãi suất user tự chọn (bps)
+	Collateral         uint64 // Native amount in CollateralDecimals
+	PrincipalDebt      uint64 // Principal + settled interest as of LastInterestTime (1e6)
+	LiqGasReserveAusd  uint64 // Liquidation gas reserve (1e6)
+	AnnualRateBps      uint64 // Borrower-chosen annual rate (bps)
 	LastInterestTime   int64
 	LastRateChangeTime int64
-	RedistCollSnapshot string // U128 snapshot L_Coll
-	RedistDebtSnapshot string // U128 snapshot L_Debt
+	RedistCollSnapshot string // U128 snapshot of L_Coll
+	RedistDebtSnapshot string // U128 snapshot of L_Debt
 	Delegate           RateDelegateConfig
 }
 
@@ -160,7 +160,7 @@ type SPDeposit struct {
 	Depositor   address
 	InitialAusd uint64 // 1e6
 	SnapshotP   string // U128 (1e18 scale)
-	SnapshotS   string // U128 (coll per unit deposit * 1e18)
+	SnapshotS   string // U128 (collateral per unit deposit * 1e18)
 	SnapshotB   string // U128 (yield aUSD per unit P * 1e18)
 	Epoch       uint64
 	Scale       uint64
@@ -176,229 +176,155 @@ type PSMConfig struct {
 	MinFeedUsd8   uint64 // 98_500_000 ($0.985) - Depeg Guard
 	FeeInBps      uint64 // 10 (0.10%)
 	FeeOutBps     uint64 // 10 (0.10%)
-	HardCapAusd   uint64 // Trần tuyệt đối (e.g. 250_000_000_000 = 250k aUSD)
-	MaxSupplyBps  uint64 // Trần động theo % tổng cung aUSD (e.g. 2500 = 25%)
+	HardCapAusd   uint64 // Absolute ceiling (e.g. 250_000_000_000 = 250k aUSD)
+	MaxSupplyBps  uint64 // Dynamic ceiling as % of supply (e.g. 2500 = 25%)
 	PausedIn      bool
 	PausedOut     bool
 }
 ```
 
-### 2.3. `p/ausd/math` (Toán học cốt lõi & Quy tắc làm tròn)
+### 2.3. `p/ausd/math` (Core Equations & Rounding Rules)
 
-**Quy tắc vàng về làm tròn (Rounding Direction):** Mọi phép chia tính **giá trị tài sản thế chấp / phần thưởng user rút** luôn làm tròn xuống (`Floor`); mọi phép chia tính **nghĩa vụ nợ / phí / điều kiện đạt MCR** luôn làm tròn lên (`Ceil`).
+**Golden Rounding Rule:** All computations determining **collateral value or user withdrawable rewards** round down (`Floor`); all computations determining **user debt, fees, or MCR checks** round up (`Ceil`).
 
-1. **Định giá Tài sản Thế chấp & Tỷ lệ Bảo chứng (`ICR`, `TCR`):**
-   - Với `collAmount` (theo `collDec`) và `priceUsd8` (`1e8`):
+1. **Collateral Valuation & Collateralization Ratio (`ICR`, `TCR`):**
+   - Given `collAmount` (`collDec` decimals) and `priceUsd8` (`1e8`):
      $$\text{CollValueUsd8} = \left\lfloor \frac{\text{collAmount} \times \text{priceUsd8}}{10^{\text{collDec}}} \right\rfloor$$
-   - Tổng nợ hiệu dụng của Vault (bao gồm phần nợ phân bổ lại từ Redistribution nếu có + lãi vay tích lũy từ `LastInterestTime` tới `now`):
+   - Effective Vault Debt (principal + pending redistribution debt + elapsed interest from `LastInterestTime` to `now`):
      $$\text{AccruedInterest} = \left\lceil \frac{\text{PrincipalDebt} \times \text{AnnualRateBps} \times \Delta t}{\text{BpsScale} \times \text{SecPerYear}} \right\rceil$$
      $$\text{TotalDebtAusd} = \text{PrincipalDebt} + \text{PendingRedistDebt} + \text{AccruedInterest}$$
-   - Tỷ lệ bảo chứng cá nhân (`ICR` tính theo `bps`, ví dụ `15000 = 150%`):
+   - Individual Collateralization Ratio (`ICR` in `bps`, e.g., `15000 = 150%`):
      $$\text{ICR}_{bps} = \left\lfloor \frac{\text{CollValueUsd8} \times \text{BpsScale}}{\text{TotalDebtAusd} \times \text{UsdToAusdFactor}} \right\rfloor$$
 
-2. **Phí chống spam đổi lãi suất (7-Day Upfront Cooldown Fee):**
-   - Nếu `now - vault.LastRateChangeTime < branch.RateCooldownSec` (`7 ngày = 604800s`):
+2. **Anti-Spam 7-Day Upfront Rate-Change Fee:**
+   - If `now - vault.LastRateChangeTime < branch.RateCooldownSec` (`7 days = 604800s`):
      $$\text{RateChangeFeeAusd} = \left\lceil \frac{\text{TotalDebtAusd} \times \text{newRateBps} \times 604800}{\text{BpsScale} \times \text{SecPerYear}} \right\rceil$$
-   - Nếu đã qua 7 ngày: phí đổi lãi suất = `0`. Phí thu được chia theo tỷ lệ `75% SP / 15% Reserve / 10% Ecosystem`.
+   - After 7 days, the fee is `0`. Collected fees split `75% SP / 15% Protocol Reserve / 10% Ecosystem`.
 
-3. **Toán học Stability Pool O(1) (`P`, `S`, `B`, `Epoch`, `Scale`):**
-   Chống triệt để lỗi tràn/triệt tiêu độ chính xác (`precision underflow`) từng xảy ra ở Liquity V2 tháng 2/2025:
-   - Biến trạng thái mỗi Branch Pool:
-     - `TotalDeposits` (`uint64`, `1e6`), `P` (`U128`, khởi tạo `1e18`), `Epoch` (`uint64`), `Scale` (`uint64`).
-     - `EpochScaleToS`: `avl.Tree` map `"(epoch, scale)" -> U128` (tổng collateral thanh lý tích lũy).
-     - `EpochScaleToB`: `avl.Tree` map `"(epoch, scale)" -> U128` (tổng lãi `aUSD` tích lũy).
-     - `LastCollError` & `LastDebtError` & `LastYieldError`: giữ phần dư làm tròn để không thất thoát wei/ugnot tích lũy.
-   - Khi `OffsetDebt(debtToOffset, collToAdd)` (`debtToOffset <= TotalDeposits`):
-     - Trường hợp `debtToOffset == TotalDeposits` (Pool cạn sạch 100%):
-       - Cộng phần thưởng cuối cùng vào `S[epoch][scale] += (collToAdd * P) / TotalDeposits` (Floor).
-       - `TotalDeposits = 0`, `Epoch++`, `Scale = 0`, `P = 1e18`.
-     - Trường hợp `debtToOffset < TotalDeposits`:
+3. **O(1) Stability Pool Math (`P`, `S`, `B`, `Epoch`, `Scale`):**
+   Eliminates the `P -> 0` precision-underflow vulnerability observed in Liquity V2 (Feb 2025):
+   - Per-branch pool state: `TotalDeposits` (`uint64`, `1e6`), `P` (`U128`, initial `1e18`), `Epoch` (`uint64`), `Scale` (`uint64`), `EpochScaleToS` (`(epoch, scale) -> U128`), `EpochScaleToB` (`(epoch, scale) -> U128`), and `LastCollError` / `LastYieldError` accumulators.
+   - `OffsetDebt(debtToOffset, collToAdd)` (`debtToOffset <= TotalDeposits`):
+     - When `debtToOffset == TotalDeposits` (100% pool depletion):
+       - Credit final collateral gain `S[epoch][scale] += floor((collToAdd * P) / TotalDeposits)`.
+       - Reset `TotalDeposits = 0`, `Epoch++`, `Scale = 0`, `P = 1e18`.
+     - When `debtToOffset < TotalDeposits`:
        - `newCollPerUnit = floor((collToAdd * 1e18 + LastCollError) / TotalDeposits)`
        - `S[epoch][scale] += floor(newCollPerUnit * P / 1e18)`
-       - `debtLossPerUnit = ceil((debtToOffset * 1e18) / TotalDeposits)` (hoặc dùng `1e18 - (debtToOffset * 1e18) / TotalDeposits` với error tracking chuẩn Liquity để `newProductFactor > 0`).
-       - `newP = (P * newProductFactor) / 1e18`.
-       - **Scale Guard:** Nếu `newP < 1e9` (`ScaleFactor`), nâng `Scale++` và gán `P = newP * 1e9`; ngược lại `P = newP`.
-   - Khi `DistributeInterest(yieldAusd)`:
-     - Nếu `TotalDeposits > 0`: `B[epoch][scale] += floor((yieldAusd * P) / TotalDeposits)` (Floor).
-     - Nếu `TotalDeposits == 0`: chuyển toàn bộ `yieldAusd` về `ProtocolReserve` (không làm kẹt hoặc chia cho 0).
-   - Khi tính phần rút của depositor có snapshot `(P_u, S_u, B_u, epoch_u, scale_u)`:
-     - Nếu `epoch_u < currentEpoch` -> `CompoundedDeposit = 0` (toàn bộ `aUSD` đã dùng để mua collateral giá rẻ).
-     - Nếu `epoch_u == currentEpoch`:
-       - `dScale = currentScale - scale_u`.
-       - Nếu `dScale == 0`: `CompoundedDeposit = floor(InitialAusd * P / P_u)`.
-       - Nếu `dScale == 1`: `CompoundedDeposit = floor(InitialAusd * P / (P_u * 1e9))`.
-       - Nếu `dScale >= 2`: `CompoundedDeposit = 0` (làm tròn an toàn về 0).
-     - **Collateral Gain & Yield Gain:** Cộng 2 nấc `(epoch_u, scale_u)` và `(epoch_u, scale_u + 1)` (vì phần đóng góp ở `scale_u + 2` nhỏ hơn `1e-18`):
+       - `loss = ceil((debtToOffset * 1e18) / TotalDeposits)` (**strictly without `LastDebtError` refund** so virtual deposits can never over-distribute collateral).
+       - `newProductFactor = 1e18 - loss`, `newP = floor(P * newProductFactor / 1e18)`.
+       - **Scale Guard:** If `newP < 1e9` (`ScaleFactor`), increment `Scale++` and multiply `P = newP * 1e9` (max +2 bumps per offset); otherwise `P = newP`.
+   - `DistributeInterest(yieldAusd)`:
+     - When `TotalDeposits > 0`: `B[epoch][scale] += floor((yieldAusd * P) / TotalDeposits)`.
+     - When `TotalDeposits == 0`: forwards `yieldAusd` to `ProtocolReserve` (prevents division by zero or stranded yield).
+   - Depositor snapshot `(P_u, S_u, B_u, epoch_u, scale_u)` queries:
+     - If `epoch_u < currentEpoch`: `CompoundedDeposit = 0`.
+     - If `epoch_u == currentEpoch`:
+       - `dScale = currentScale - scale_u`:
+       - `dScale == 0`: `CompoundedDeposit = floor(InitialAusd * P / P_u)`.
+       - `dScale == 1`: `CompoundedDeposit = floor(InitialAusd * P / (P_u * 1e9))`.
+       - `dScale >= 2`: `CompoundedDeposit = 0`.
+     - **Collateral & Yield Gains (2-scale summation):**
        $$\text{Gain} = \left\lfloor \frac{\text{InitialAusd} \times (S(e_u, s_u) - S_u)}{P_u} \right\rfloor + \left\lfloor \frac{\text{InitialAusd} \times S(e_u, s_u + 1)}{P_u \times 10^9} \right\rfloor$$
-       *(Áp dụng tương tự với `B` để tính `YieldGainAusd`.)*
+       *(Same formula applied to `B` for `YieldGainAusd`.)*
 
-4. **Redemption Fee & Exponential Decay:**
-   - Suy giảm `baseRate` theo thời gian trôi qua $\Delta t = \text{now} - \text{LastRedeemTime}$:
+4. **Redemption Fee & Pure-Integer Exponential Decay:**
+   - Base-rate decay over $\Delta t = \text{now} - \text{LastRedeemTime}$:
      $$\text{decayedBaseBps} = \text{RedeemBaseRateBps} \times \left(\frac{1}{2}\right)^{\Delta t / \text{RedeemBaseHalfLifeSec}}$$
-     *(Tính bằng chuỗi nhị phân nguyên `>> k` theo số chu kỳ nguyên `k = dt / halfLife` và nội suy tuyến tính/Taylor bậc 2 thuần số nguyên cho phần dư `dt % halfLife`, đảm bảo 100% deterministic không dùng `math.Pow` float).*
-   - Tăng `baseRate` theo tỷ lệ phần trăm cung bị redeem: $\Delta \text{base} = \frac{\text{redeemedAusd}}{2 \times \text{BranchDebt}} \times \text{BpsScale}$.
+     *(Evaluated using bit-shift `>> k` for whole half-lives `k = dt / halfLife` and a deterministic alternating integer Taylor expansion for `dt % halfLife` — zero floats.)*
+   - Volume-based base-rate bump: $\Delta \text{base} = \left\lceil \frac{\text{redeemedAusd} \times 5000}{\text{BranchDebt}} \right\rceil$.
    - $\text{RedeemFeeBps} = \min(\text{MaxRedeemFeeBps}, \max(\text{MinRedeemFeeBps}, \text{MinRedeemFeeBps} + \text{newBaseBps}))$.
 
 ---
 
-## 3. Đặc tả On-Chain Realms (`gno/r/ausd/`)
+## 3. On-Chain Realms (`gno/r/ausd/`)
 
 ### 3.1. `r/ausd/ausd` — Canonical GRC-20 Stablecoin Realm
-Tuân thủ đúng chuẩn Gno 0.9 + `grc20reg` của `AstroLock`:
-- Khởi tạo: `Token, ledger = grc20.NewToken("Astro USD", "aUSD", 6, seqid.ID(0), cur)` và đăng ký `RegistryKey = grc20reg.Register(cross(cur), Token, "")`.
-- State quản trị: `admin`, `pendingAdmin`, `guardian`, `minters map[address]bool` (`cdp_engine`, `psm`), `globalDebtCap uint64`, `mintPaused bool`.
-- Hàm chính:
+Implements Gno 0.9 `grc20` + `grc20reg`:
+- Registers `Token, ledger = grc20.NewToken(name, symbol, 6, seqid.ID(0), cur)` (`Astro USD Beta / aUSDb` on `gnoland-1`, `Astro USD / aUSD` on `onyx-1`) with `RegistryKey = grc20reg.Register(cross(cur), Token, "")`.
+- Governance state: `admin`, `pendingAdmin`, `guardian`, `minters map[address]bool` (`cdp_engine`, `psm`), `globalDebtCap uint64`, `mintPaused bool`.
+- Entrypoints:
   - Standard GRC-20: `TotalSupply()`, `BalanceOf(owner)`, `Allowance(owner, spender)`, `Transfer(cur, to, amount)`, `Approve(cur, spender, amount)`, `TransferFrom(cur, from, to, amount)`, `GetRegistryKey()`.
-  - Privileged Mint/Burn (chỉ `minters[cur.Previous().Address()] == true`):
-    - `Mint(cur realm, to address, amount int64)` — kiểm tra `!mintPaused`, `amount > 0`, và `TotalSupply() + amount <= int64(globalDebtCap)`.
-    - `BurnFrom(cur realm, from address, amount int64)` — yêu cầu allowance hoặc được `cdp_engine`/`psm` burn trực tiếp từ người gọi đã xác thực (hoặc dùng pattern user `Approve` -> `BurnFrom` / `TransferFrom` chuẩn `grc20`). *Lưu ý:* để UX chỉ cần **1 popup Adena** khi `Repay`, `Redeem` hoặc `Deposit SP`, giao dịch Adena có thể đóng gói multi-message (`Approve` + `Call`), hoặc dùng `ausd.BurnByAuthorized(cur, owner, amount)` **chỉ cho phép khi `runtime.OriginCaller() == owner`** (nếu Gno realm gọi trực tiếp từ TX user) hoặc yêu cầu `Approve` chuẩn GRC-20 khi qua trung gian. Khuyến nghị chuẩn an toàn nhất: **yêu cầu `Approve` hoặc `TransferFrom` (Adena 1 popup multi-msg như `AstroLock` đã làm thành công)**.
-  - Governance: `SetMinter(cur, addr, allowed)`, `SetGlobalDebtCap(cur, cap)`, `SetMintPaused(cur, paused)`, `ProposeAdmin`, `AcceptAdmin`, `Render(path)`.
+  - Privileged Mint/Burn (`minters[cur.Previous().Address()] == true` only):
+    - `Mint(cur realm, to address, amount int64)` — enforces `!mintPaused`, `amount > 0`, `TotalSupply() + amount <= int64(globalDebtCap)`.
+    - `BurnFrom(cur realm, from address, amount int64)` — standard allowance-backed burn executed inside 1-popup Adena multi-message flows (`Approve` + realm call).
+  - Governance: `SetMinter`, `SetGlobalDebtCap`, `SetMintPaused`, `ProposeAdmin`, `AcceptAdmin`, `Render(path)`.
 
 ### 3.2. `r/ausd/oracle_adapter` — Hardened `oracle_v2` Wrapper
-Kế thừa toàn bộ vá lỗi của `AstroPerpetual/gno/r/astroperp/oracle_adapter` (`GNO-C4`, `GNO-M8b`) và đóng luôn `GNO-L6`:
-- Import trực tiếp:
-  - Onyx: `gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/astrooracle/oracle_v2`
-  - Mainnet: `gno.land/r/nym-astro000/astrooracle/oracle_v2`
-- Bắt buộc kiểm tra cứng:
-  - `pd.Decimals == 8` (panic `ErrInvalidDecimals` nếu khác 8 — vá `GNO-L6`).
+Extends the security fixes from `AstroPerpetual` (`GNO-C4`, `GNO-M8b`) and closes `GNO-L6`:
+- Hard checks:
+  - `pd.Decimals == 8` (panics `ErrInvalidDecimals` otherwise — closes `GNO-L6`).
   - `pd.Price > 0`.
-  - Gọi `oracle_v2.VerifyAndUpdateIfNewer(cross(cur), feedID, packedObs, minTs, effAge)` (hỗ trợ Pull-Oracle song song nhiều TX trong cùng 1 block không bị `ErrReplayTimestamp`).
-  - Khi `pd.RoundID == 0` (hoặc gọi `VerifyStateless`), bắt buộc thực thi **Deviation Guard** so với `oracle_v2.GetLatestPrice(feedID)` bằng `oracle_v2.EffectiveMaxDeviationBps` (hoặc `MaxDevOverrideBps`).
-  - Hỗ trợ `BindExternalTWAP(cur, feedID, reader, windowSec, maxDevBps)` gắn `p/astrooracle/gnoswap_twap` khi pool GnoSwap tương ứng đã có đủ thanh khoản.
-  - **Oracle Safe Mode:** Nếu `oracle_v2` trả về lỗi `ErrPaused` / `ErrStalePrice` quá ngưỡng cho phép, `cdp_engine` tự động khóa các hành động mở rộng nợ (`OpenVault`, `Mint`, `WithdrawCollateral`, `PSM SwapIn`), nhưng **vẫn cho phép trả nợ (`Repay`), nạp thêm thế chấp (`AddCollateral`), và đóng Vault toàn phần** (dùng giá đóng cửa gần nhất hoặc miễn kiểm tra giá khi trả 100% nợ).
+  - Calls `oracle_v2.VerifyAndUpdateIfNewer(cross(cur), feedID, packedObs, minTs, effAge)` (supports concurrent Pull-Oracle transactions within the same block).
+  - Enforces **Deviation Guard** (`oracle_v2.EffectiveMaxDeviationBps` / `MaxDevOverrideBps`) whenever `pd.RoundID == 0` or stateless verification runs.
+  - Supports `BindExternalTWAP(cur, feedID, reader, windowSec, maxDevBps)` using `p/astrooracle/gnoswap_twap`.
+  - **Oracle Safe Mode:** If `oracle_v2` becomes stale or paused, debt expansion (`OpenVault`, `Mint`, `WithdrawCollateral`, `PSM SwapIn`) locks automatically while **`Repay`, `AddCollateral`, and full `CloseVault` remain open** using `LastGoodPrice`.
 
 ### 3.3. `r/ausd/por_guard` — Bridge Solvency & USDC Depeg Circuit Breaker
-Import trực tiếp `por_v2` (`gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/astrooracle/por_v2` trên `onyx-1`).
-
-- **Quy tắc ngữ nghĩa bắt buộc với `por_v2` (Critical Rule):**
-  - Trong `por_v2.go`, hàm `AssertMintAllowed(reserveID string, mintAmountScaled uint64) (bool, string)` cộng `mintAmountScaled` vào `latest.LiabilitiesScaled` để kiểm tra tỷ lệ bảo chứng của *chính tài sản đang được mint bởi cầu nối*.
-  - Vì `cdp_engine` và `psm` nhận **tài sản bridge đã tồn tại sẵn trên Gno.land** (`wETH`, `wATOM`, `ibcUSDC`), việc user gửi `wETH` vào `cdp_engine` không tạo thêm `wETH` mới ở cầu nối.
-  - Do đó, `por_guard.AssertBridgeHealthy(reserveID)` **LUÔN gọi `por_v2.AssertMintAllowed(reserveID, 0)`** để kiểm tra 5 điều kiện sống còn của cầu nối gốc:
-    1. Reserve đã được cấu hình (`!reserve_not_configured`).
-    2. `!ManualPaused` (`!manual_pause_active`).
-    3. `!AutoPaused` (`!undercollateralized_circuit_breaker`, tự kích hoạt khi `BackingRatioBps < MinBackingBps`, tức dưới `10000 bps = 100%`).
-    4. Chứng thực PoR còn hạn (`now - latest.Timestamp <= MaxAgeSec`).
-    5. `latest.BackingRatioBps >= rf.MinBackingBps`.
-  - Việc giới hạn lượng `aUSD` được đúc từ nhánh bridge hay PSM do `BranchConfig.DebtCapAusd`, `PSMConfig.HardCapAusd`, và `ausd.GlobalDebtCap` kiểm soát độc lập.
-- **USDC Depeg Guard (bảo vệ PSM):**
-  - Hàm `CheckPSMCollateralPrice(cur realm, feedID, packedObs string, minUsd8 uint64) uint64`:
-    - Xác thực giá `USDC/USD` qua `oracle_adapter.VerifyLatestOrNewer`.
-    - Nếu `pd.Price < minUsd8` (mặc định `98_500_000` = `\$0.985`), panic `ErrStablecoinDepegged` và tự động emit sự kiện `PSMDepegGuardTripped` — **chặn `SwapInToAUSD` ngay lập tức**, không cho kẻ tấn công mang `USDC` mất giá `\$0.90` vào lấy `1.00 aUSD`.
-    - Chiều `SwapOutFromAUSD` (đổi `aUSD -> USDC`) **vẫn mở bình thường** để user rút thanh khoản nếu muốn.
+Queries `r/<ns>/astrooracle/por_v2`:
+- **Mandatory `por_v2` Semantic Rule:** Because `cdp_engine` and `psm` only accept bridged GRC-20 tokens that **already exist on Gno.land** without minting bridge liabilities, `por_guard.AssertBridgeHealthy(reserveID)` **always invokes `por_v2.AssertMintAllowed(reserveID, 0)`**, verifying all 5 checks: configured reserve, `!ManualPaused`, `!AutoPaused` (`BackingRatioBps >= MinBackingBps`, i.e., `>= 100%`), attestation freshness `<= MaxAgeSec`, and cap compliance.
+- **USDC Depeg Guard:** `CheckPSMCollateralPrice(cur, feedID, packedObs, minUsd8)` validates `USDC/USD` via `oracle_adapter.VerifyLatestOrNewer`; if `` `pd.Price < minUsd8` `` (default `` `$0.985` `` / `98_500_000`), it panics `ErrStablecoinDepegged` and emits `PSMDepegGuardTripped` — blocking `SwapInToAUSD` while keeping `SwapOutFromAUSD` open.
 
 ### 3.4. `r/ausd/stability_pool` — Isolated Per-Branch Yield & Liquidation Buffer
-- **State chính:**
-  - `pools`: `avl.Tree` (`branchID -> *BranchSPState`) chứa `TotalDeposits`, `P`, `Epoch`, `Scale`, `EpochScaleToS`, `EpochScaleToB`, `TotalCollateralHeld`, `TotalYieldReserve`, `MinDepositAusd` (`10_000_000 = 10 aUSD`).
-  - `deposits`: `avl.Tree` (`branchID + ":" + user.String() -> *types.SPDeposit`).
-- **Entrypoints công khai (User):**
-  - `Deposit(cur realm, branchID string, amount uint64)` -> chốt/compound hoặc claim phần gain cũ nếu đã có deposit, kéo `amount` `aUSD` (kiểm tra `balance-delta`), cập nhật snapshot `(P, S, B, Epoch, Scale)`. Yêu cầu `newInitial >= MinDepositAusd` (chống First-Depositor Inflation).
-  - `Withdraw(cur realm, branchID string, amount uint64)` -> rút gốc `aUSD` còn lại (`CompoundedDeposit`) + chuyển collateral & yield gain về cho user; nếu `TotalDeposits == 0` sau rút, chạy `sweepEmptyPool()` chuyển dust tích lũy về Protocol Reserve (`GNO-H4`).
-  - `ClaimGains(cur realm, branchID string)` -> rút phần `collateralGain` (`ugnot` / GRC-20) + `yieldAusd` về ví mà giữ nguyên gốc `aUSD` trong pool.
-  - `CompoundYield(cur realm, branchID string)` -> gộp `yieldAusd` trực tiếp vào gốc gửi SP.
-- **Entrypoints nội bộ (Chỉ `cdp_engine` gọi qua `cur.Previous().Address() == engineAddr`):**
-  - `OffsetDebt(cur realm, branchID string, debtToOffset, collToAdd uint64) (actualOffset uint64)`
-  - `DistributeInterest(cur realm, branchID string, yieldAusd uint64)`
-- **Giám sát:** `GetDepositorPosition(branchID, user) SPPositionView`, `CheckInvariants() error`, `Render(path)`.
+- **State:** `pools` (`branchID -> *BranchSPState`) and `deposits` (`branchID + ":" + user -> *types.SPDeposit`), plus `CurrentEpochDepositors` and `ActiveDepositors` counters (`GNO-H4`).
+- **User Entrypoints:** `Deposit`, `Withdraw`, `ClaimGains`, `CompoundYield` (enforcing `MinDepositAusd = 10_000_000` / `10 aUSD` anti-inflation minimum and `sweepEmptyPool()` on zero-deposit drain).
+- **Engine-Only Entrypoints (`cur.Previous().Address() == engineAddr`):** `OffsetDebt`, `DistributeInterest`.
+- **Views & Invariants:** `GetDepositorPosition`, `ExportPoolJSON`, `GetDepositorPositionJSON`, `CheckInvariants()`, `Render(path)`.
 
 ### 3.5. `r/ausd/cdp_engine` — Core Vault, Liquidation & Redemption Engine
-- **Lưu trữ tối ưu (`avl.Tree`):**
-  - `branches`: `branchID -> *BranchRecord` (`Config` + `State` + `SortedVaultIndex avl.Tree`).
-  - `vaults`: `vaultID (uint64) -> *types.Vault`.
-  - `ownerVaults`: `owner.String() + ":" + vaultID -> bool` (index tra cứu nhanh của ví).
-  - **Sorted Interest Queue:** Trong mỗi `BranchRecord`, `SortedVaultIndex` dùng key chuẩn cố định độ dài:
-    `fmt("%06d:%020d", vault.AnnualRateBps, vault.ID)` -> giá trị `vault.ID`.
-    Khi `Redeem` chạy, iterator duyệt từ key nhỏ nhất (`Iterate("", "")`) theo đúng thứ tự `O(log N + k)` (tối đa `maxIterations`, ví dụ 50 Vault mỗi TX để không vượt giới hạn gas block).
-- **Entrypoints chính:**
-  - `RegisterBranch(cur realm, cfg types.BranchConfig)` *(Admin only)*
-  - `OpenVaultUgnot(cur realm, mintAusd, annualRateBps uint64, packedObs string) uint64`
-    - Bắt buộc `cur.Previous().IsUserCall()` trước khi đọc `banker.OriginSend()` (ngăn cross-realm `OriginSend` exploit như `AstroLock`).
-    - Kiểm tra `ugnot` gửi kèm đủ `MCR` sau khi trừ `LiqGasReserveAusd` (`10 aUSD` cộng vào tổng nợ tính CR nhưng cọc nội bộ trả lại khi user tự đóng Vault).
-  - `OpenVaultGRC20(cur realm, branchID string, collAmount, mintAusd, annualRateBps uint64, packedObs string) uint64`
-    - Nếu `cfg.PoRReserveID != ""`: gọi `por_guard.AssertBridgeHealthy(cfg.PoRReserveID)` **đầu tiên**.
-    - Dùng `grc20reg.MustGet(cfg.TokenRegistryKey)` và đo **pre/post balance delta** của `cdp_engine` khi gọi `TransferFrom` (an toàn với fee-on-transfer token).
-  - `AdjustVault(cur realm, vaultID, addColl, withdrawColl, mintAusd, repayAusd, newRateBps uint64, isUgnot bool, packedObs string)`
-    - Xác thực `cur.Previous().Address() == vault.Owner`.
-    - Chốt lãi vay + redistribution trước khi sửa số dư (`75% SP / 15% Reserve / 10% Ecosystem`).
-    - Nếu tăng nợ hoặc rút tài sản: kiểm tra `por_guard` (nếu là branch bridge), `BranchDebtCap`, `ICR >= MCR` (và `ICR >= CCR` nếu branch đang ở Recovery Mode).
-    - Nếu đổi `newRateBps != vault.AnnualRateBps`: xóa key cũ trong `SortedVaultIndex`, tính phí 7 ngày nếu trong cooldown, chèn key mới.
-  - `CloseVault(cur realm, vaultID uint64, packedObs string)`
-    - Thu đủ `TotalDebtAusd - LiqGasReserveAusd` (hoàn trả `LiqGasReserveAusd` tự động bằng cách chỉ đốt phần nợ ròng, hoặc thu nợ ròng và xóa reserve), hoàn trả 100% collateral.
-    - **Xóa sạch `vaults.Remove(id)`, `ownerVaults.Remove(...)`, `SortedVaultIndex.Remove(...)`** để thu hồi storage deposit.
-  - `SetRateDelegate(cur realm, vaultID uint64, delegate address, minRateBps, maxRateBps uint64, enabled bool)`
-    - Chỉ `vault.Owner` gọi được. Delegate **chỉ** được gọi `UpdateDelegatedRate(cur, vaultID, newRateBps)` — bị từ chối tuyệt đối ở mọi hàm thay đổi collateral hoặc debt.
-  - `LiquidateBatch(cur realm, branchID string, vaultIDs []uint64, packedObs string)`
-    - Ai cũng có thể gọi (permissionless keeper).
-    - Cho mỗi Vault có `ICR < MCR`:
-      1. Thanh toán từ `stability_pool.OffsetDebt` (chuyển collateral tương ứng `(debt * (10000 + spBonus))` sang `stability_pool`, phần keeper tip `LiqKeeperTipBps` + `LiqGasReserveAusd` trả ngay cho `cur.Previous().Address()`).
-      2. Nếu `stability_pool` không đủ bù 100%, phần dư chuyển sang **Debt Redistribution** (`L_Coll`, `L_Debt`) cho các Vault khỏe cùng nhánh (`TotalCollateral > 0`), hoặc rút từ `ProtocolReserve` nếu không còn Vault khỏe.
-      3. Xóa Vault khỏi `vaults` & `SortedVaultIndex`.
-  - `Redeem(cur realm, branchID string, ausdAmount uint64, maxFeeBps uint64, maxIterations int, packedObs string)` *(hoặc `RedeemMultiBranch`)*
-    - Đốt `ausdAmount` `aUSD`, tính `feeBps` dựa trên `RedeemBaseRateBps` đã decay, trừ collateral tương ứng `(netAusd / priceUsd8)` từ các Vault có lãi suất thấp nhất (giảm cả nợ lẫn collateral của Vault; nếu Vault hết nợ thì đóng Vault và trả phần collateral dư về cho `vault.Owner` hoặc giữ claimable).
-  - `TriggerBranchShutdown(cur realm, branchID string, packedObs string)`
-    - Cho phép kích hoạt khẩn cấp khi `BranchTCR < SCR` (`115%`) **hoặc** khi `por_guard.AssertBridgeHealthy` trả về `false` quá thời gian ân hạn (emergency isolation). Đóng băng giá tại `ShutdownPriceUsd8` và cho phép mọi người giữ `aUSD` gọi `RedeemFromShutdownBranch` đổi lấy collateral theo tỷ lệ công bằng.
-  - **Phase 2 Reserved Hook (`LP_NFT_FUTURE`):** Khai báo sẵn interface `CollateralPositionAdapter` tương thích `p/astrolock/types.PositionAdapter` + `HarvestAndRepay(cur, vaultID)` để cắm trực tiếp nhánh **GnoSwap CLMM LP NFT Self-Repaying** trong Giai đoạn 2 mà không phải viết lại core engine.
+- **Storage (`avl.Tree`):** `branches`, `vaults`, `ownerVaults`, and per-branch `SortedVaultIndex` keyed by fixed-width `"%06d:%020d"` (`AnnualRateBps:VaultID`) for `O(log N + k)` redemption scans.
+- **Entrypoints:**
+  - `RegisterBranch` / `RegisterBranchParams` *(Admin only)*
+  - `OpenVaultUgnot(cur, mintAusd, annualRateBps, packedObs)` — enforces `cur.Previous().IsUserCall()` before reading `banker.OriginSend()`.
+  - `OpenVaultGRC20(cur, branchID, collAmount, mintAusd, annualRateBps, packedObs)` — enforces `por_guard.AssertBridgeHealthy` first and measures pre/post `TransferFrom` balance deltas.
+  - `AdjustVault(cur, vaultID, addColl, withdrawColl, mintAusd, repayAusd, newRateBps, isUgnot, packedObs)` — settles interest (`75/15/10`) and redistribution first; enforces `inCooldownFee` under debt-expansion checks; updates `SortedVaultIndex` on rate change.
+  - `CloseVault(cur, vaultID, packedObs)` — settles net debt (`TotalDebt - LiqGasReserve`), refunds 100% collateral, and deletes nodes from all 3 AVL trees.
+  - `SetRateDelegate` / `UpdateDelegatedRate` — strictly non-custodial delegation outside the 7-day cooldown.
+  - `LiquidateBatch(cur, branchID, vaultIDsCSV_or_slice, packedObs)` — permissionless 3-tier liquidation (`SP -> Redistribution -> Reserve`).
+  - `Redeem(cur, branchID, ausdAmount, maxFeeBps, maxIterations, packedObs)` — ascending-rate redemption queue.
+  - `TriggerBranchShutdown` / `RedeemFromShutdownBranch` — permissionless emergency unwind when `BranchTCR < SCR` or bridge PoR fails.
+  - **Phase 2 Hook:** `CollateralPositionAdapter`, `RegisterPositionAdapter`, `HarvestAndRepay`.
 
-### 3.6. `r/ausd/psm` — Capped Peg Stability Module
-- `ConfigureAsset(cur realm, cfg types.PSMConfig)` *(Admin only)*
-- `SwapInToAUSD(cur realm, assetID string, amountIn, minAusdOut uint64, packedFeedObs string) uint64`
-  - **Kiểm tra đồng thời 4 cổng bắt buộc:**
-    1. `!paused && !cfg.PausedIn`
-    2. `por_guard.AssertBridgeHealthy(cfg.PoRReserveID)` == `true` (đảm bảo `ibcUSDC` dự trữ gốc >= 100%)
-    3. `por_guard.CheckPSMCollateralPrice(cross(cur), cfg.OracleFeedID, packedFeedObs, cfg.MinFeedUsd8)` (đảm bảo `USDC/USD >= \$0.985`)
-    4. `currentPsmMinted + ausdMint <= min(cfg.HardCapAusd, totalAusdSupply * cfg.MaxSupplyBps / 10000)` (giữ tỷ trọng PSM <= 25% tổng cung).
-- `SwapOutFromAUSD(cur realm, assetID string, ausdIn, minAssetOut uint64) uint64`
-  - Luôn mở (trừ khi global emergency pause) để người dùng đổi `aUSD -> ibcUSDC` (trừ `FeeOutBps`), giúp rút ngắn đường về peg khi `aUSD < \$1.00`.
+### 3.6. `r/ausd/psm` — 4-Gate Capped Peg Stability Module
+- `ConfigureAsset` / `ConfigureAssetParams` *(Admin only)*
+- `SwapInToAUSD(cur, assetID, amountIn, minAusdOut, packedFeedObs)`: enforces `!paused && !cfg.PausedIn`, `por_guard.AssertBridgeHealthy`, `por_guard.CheckPSMCollateralPrice` (`` `>= $0.985` ``), and `minted + gross <= min(HardCapAusd, totalSupply * MaxSupplyBps / 10000)`.
+- `SwapOutFromAUSD(cur, assetID, ausdIn, minAssetOut)`: intentionally remains open during depegs/bridge pauses (unless globally paused) so holders can exit custody.
+- `SweepFees`: withdraws `accruedFeesAusd` only, preserving 100% custody solvency.
 
-### 3.7. `r/ausd/mock_bridged` *(Chỉ deploy trên `onyx-1` / `dev`)*
-- Gồm `mock_weth` (18 decimals hoặc 8 decimals, `grc20reg`) và `mock_ibcusdc` (6 decimals, `grc20reg`) kèm `Faucet()` giới hạn cooldown để cộng đồng test thực tế trên `onyx-1` và demo kịch bản **Bridge Exploit Simulation** với `por_v2`.
+### 3.7. `r/ausd/mock_bridged` *(Onyx Testnet & Local Devnet Only)*
+`mock_weth` (8 decimals) and `mock_ibcusdc` (6 decimals) registered on `grc20reg` with faucet cooldowns for testing bridged PoR and PSM flows on `onyx-1`. Excluded from `gnoland-1` Mainnet.
 
 ---
 
-## 4. Bảy Bất biến Bảo mật & Mô hình Đe dọa
+## 4. Seven Core Security Invariants & Threat Model
 
-Hàm `CheckInvariants()` (gọi được qua `vm/qeval` và trong mọi test/filetest) kiểm tra đồng thời:
-
-1. **Tổng cung khớp tổng nợ & bảo chứng:**
-   `ausd.TotalSupply() == sum(branch.TotalDebt) + psm.TotalMintedAusd + sp.TotalUnclaimedYield + protocolReserveAusd - badDebtWrittenOff`
-2. **Bảo chứng vật lý (Bank & GRC-20 Solvency):**
-   - `banker.GetCoins(cdp_engine).AmountOf("ugnot") >= ugnotBranch.TotalCollateral + pendingWithdrawalsUgnot`
-   - `banker.GetCoins(stability_pool).AmountOf("ugnot") >= spUgnotHeld`
-   - Tương tự cho mọi GRC-20 branch & `psm` (`token.BalanceOf(psm) >= psmCustodyBalance`).
-3. **Cô lập nhánh tuyệt đối:** `stability_pool(branchA)` không bao giờ bị rút để bù nợ cho `branchB`, và `TriggerBranchShutdown(branchA)` không ảnh hưởng trạng thái `branchB`.
-4. **An toàn làm tròn O(1) Stability Pool:** Không có thao tác `Deposit`/`Withdraw`/`OffsetDebt` nào khiến `P == 0` khi `TotalDeposits > 0` (nhờ `Scale` + `Epoch` increment); `Withdraw` làm tròn xuống, `OffsetDebt` kiểm soát error term.
-5. **Chống Flash-Loan & Thao túng Oracle (`GNO-C4`, `GNO-L6`):** Bắt buộc `Decimals == 8`, `VerifyLatestOrNewer` (có guard `RoundID == 0`), và không dùng giá spot pool CLMM làm định giá tài sản thế chấp.
-6. **Chống rút tiền qua `OriginSend` giả mạo:** Mọi hàm nhận `ugnot` kiểm tra `cur.Previous().IsUserCall()` trước khi đọc `banker.OriginSend()`.
-7. **Không có Backdoor Admin:** Không hàm nào có chữ ký cho phép `admin` hay `guardian` chuyển collateral của Vault, collateral của Stability Pool, hoặc tài sản lưu ký trong PSM ra ví ngoài.
+`CheckInvariants()` enforces across tests, filetests, and live off-chain monitoring:
+1. **Supply-to-Debt Accounting Parity:** `ausd.TotalSupply()` reconciles cleanly against branch debt, PSM mints, SP unclaimed yield, and reserves.
+2. **Physical Bank & GRC-20 Custody Solvency:** On-chain `banker` and `grc20reg` balances always cover accounted collateral, SP deposits/yield, and PSM custody.
+3. **Absolute Branch Isolation:** Zero cross-branch SP leakage or shutdown contagion.
+4. **O(1) Stability Pool Precision Safety:** `1e9 <= P <= 1e18` whenever `TotalDeposits > 0`, with conservative rounding and fail-closed checks.
+5. **Oracle Manipulation & Flash-Loan Resistance:** Enforced `Decimals == 8`, `VerifyAndUpdateIfNewer`, `RoundID == 0` deviation guard, and Fair-Price LP valuation.
+6. **`OriginSend` Anti-Spoofing:** Strict `cur.Previous().IsUserCall()` before reading `banker.OriginSend()`.
+7. **No Admin Custody Backdoors:** 2-step admin handoff, separated `Guardian` pause-only role, and zero admin custody withdrawal paths.
 
 ---
 
-## 5. Đặc tả Off-Chain Stack, TypeScript SDK & Web dApp
+## 5. Off-Chain Stack, TypeScript SDK & Web dApp
 
-### 5.1. Dịch vụ Go Off-Chain (`offchain/` — `CGO_ENABLED=0`, 0 thư viện ngoài)
-- **`ausd-keeper`:**
-  - Theo dõi `cdp_engine` + luồng giá real-time từ `AstroOracle` (`/api/pull` & `/api/bolt`).
-  - Tự động gửi TX `LiquidateBatch` khi phát hiện Vault có `ICR < MCR` (nhận tip + `LiqGasReserve`).
-  - Chạy **Auto-Rate Delegate Bot** cho các Vault đã ủy quyền `SetRateDelegate` (tự động điều chỉnh lãi suất giữ khoảng cách an toàn phía trên vùng 15% tổng nợ dễ bị redeem nhất).
-- **`ausd-indexer`:**
-  - Lập chỉ mục sự kiện ABCI & trạng thái `vm/qeval` của `cdp_engine`, `stability_pool`, `psm`, `por_v2`, cung cấp REST API (`/branches`, `/vaults`, `/rate-curve`, `/sp`, `/psm`, `/solvency`, `/health`).
-- **`ausd-solvency`:**
-  - Chạy định kỳ gọi `ExportSolvencyStatelessJSON` với bundle chữ ký mới nhất, kiểm tra toàn bộ `CheckInvariants()`, xuất cảnh báo Prometheus và báo cáo tình trạng các `por_v2` bridge feeds.
-- **`pkg/mathfuzz`:**
-  - Bộ fuzzing Go đối chiếu từng bit (bit-exact parity) với `p/ausd/math` (đặc biệt cho Stability Pool `Epoch`/`Scale`/`P`/`S`/`B` và Exponential BaseRate Decay).
+### 5.1. Pure-Go Off-Chain Services (`offchain/` — `CGO_ENABLED=0`, 0 External Modules)
+- **`ausd-keeper`:** Watches paginated vaults and live `AstroOracle` feeds, submits `LiquidateBatch` for undercollateralized vaults (`< MCR`), and operates the non-custodial **Auto-Rate Delegate** keeper.
+- **`ausd-indexer`:** Indexes `BlockEvents` with strict `ev.PkgPath` anti-spoofing filters and serves `/branches`, `/vaults`, `/rate-curve`, `/sp`, `/psm`, `/por`, `/solvency`, `/events`, `/health`, and `/metrics`.
+- **`ausd-solvency`:** Runs periodic `ExportSolvencyStatelessJSON` + `CheckInvariants()` checks and publishes Prometheus PoR/SCR alerts.
+- **`pkg/mathfuzz`:** 13 Go fuzz targets verifying bit-exact parity with `p/ausd/{fp,math}`.
 
 ### 5.2. TypeScript SDK (`sdk/ts` — `@ausd/sdk`)
-- Phụ thuộc trực tiếp `@astrooracle/sdk` để thực thi **Adena 1-Popup Atomic Flow**:
-  1. Fetch fresh M-of-N bundle từ `AstroOracle` (`/api/pull`).
-  2. Xây dựng mảng message Adena `DoContract`: (nếu cần `Approve` GRC-20) + `OpenVault` / `AdjustVault` / `Redeem` / `SwapInToAUSD` kèm `packedObs` tươi.
-  3. Giải mã `vm/qeval` trả về dữ liệu typed (`BranchOverview`, `VaultView`, `RedemptionQueueBand[]`, `PoRHealthStatus`).
+- Zero runtime dependencies; connects directly to `AstroOracle` Pull API + `por_v2`, constructs atomic **1-popup Adena multi-message transactions** (`Approve` + realm call), and provides typed `vm/qeval` decoders for Mainnet (`gnoland-1`), Onyx (`onyx-1`), and local `gnodev`.
 
-### 5.3. Web dApp (`web/` — React 19 + TypeScript + Vite + Adena Wallet)
-1. **Trang Vaults (Borrow `aUSD`):**
-   - Chọn Branch (`GNOT Native`, `wETH Bridged - PoR Guarded`), nhập lượng thế chấp & `aUSD` cần vay.
-   - **Redemption Risk Bar (Điểm nhấn UX):** Thanh trượt chọn lãi suất hiển thị trực quan phân phối nợ toàn thị trường (*"Lãi 4.5% — Có 72.4% tổng nợ đứng trước bạn trong hàng chờ Redemption"*), kèm nút bật **Auto-Rate Delegate**.
-2. **Trang Stability Pool (Earn):**
-   - Hiển thị APR thực (`75%` lãi vay từ borrowers + lợi nhuận chiết khấu thanh lý), gửi/rút `aUSD`, claim `GNOT`/`wETH` lời và nút `Compound Yield`.
-3. **Trang Redeem & Capped PSM:**
-   - So sánh trực tiếp chi phí giữa `Redeem` vs `PSM SwapOut` vs `GnoSwap`, hiển thị trạng thái 4 cổng an toàn của PSM (bao gồm đèn báo **USDC Depeg Guard `>= \$0.985`** và trần `<= 25%` cung).
-4. **Trang PoR & Solvency Monitor (Live Onyx Demo):**
-   - Hiển thị trực tiếp trạng thái các feed trên `por_v2` (`WETH_BRIDGE`, `IBCUSDC_BRIDGE`), tỷ lệ `BackingRatioBps`, bảng `CheckInvariants()`, và **nút chuyển thẳng `aUSD` sang giao dịch trên AstroPerp**!
+### 5.3. Institutional Web dApp (`web/` — React 19 + TypeScript + Vite + Adena)
+Live at [https://stable.astroteam.site/](https://stable.astroteam.site/) (defaulting to Mainnet `gnoland-1` with network toggle to `onyx-1` / `gnodev`, `EN/VI/ZH/TR` localization, and a 4-step illustrated User Guide):
+1. **Overview:** Protocol metrics, live telemetry, and 4-step quick-start guide.
+2. **Vaults:** Collateral deposits (`GNOT`, `wETH` on Onyx/Phase 2), real-time **Redemption Risk Bar**, **Auto-Rate Delegate**, and 1-popup Adena signing.
+3. **Stability Pool:** Real-yield APR (`75%` borrow interest + liquidation discounts), deposits/withdrawals, reward claims, and yield compounding.
+4. **Redeem & Capped PSM:** Peg-arbitrage quote comparison and live 4-gate safety indicators (`` `USDC >= $0.985` ``, `<= 25%` supply cap, PoR status, hard cap).
+5. **PoR & Solvency Monitor:** Live `por_v2` bridge backing status, per-realm `CheckInvariants()` verification matrix, collateral composition, and ecosystem link to **AstroPerp**.
+6. **Platform Docs:** Embedded documentation and network deployment explorer links.

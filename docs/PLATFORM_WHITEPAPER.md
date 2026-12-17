@@ -1,67 +1,68 @@
-# aUSD Platform Whitepaper & Design Guide — Native Decentralized Stablecoin trên Gno.land
+# aUSD Platform Whitepaper & Design Guide — Native Decentralized Stablecoin on Gno.land
 
 ![aUSD — Native Decentralized Stablecoin Guarded by Proof-of-Reserve](./assets/ausd-hero.jpg)
 
-> **Phiên bản:** v1.0-Verified-MVP  
-> **Mạng mục tiêu:** Gno.land Onyx Testnet (`onyx-1`) & Gno.land Mainnet (`gnoland-1`)  
-> **Kiến trúc cốt lõi:** Native `ugnot` CDP + Isolated Bridged Branches + 4-Gate Capped PSM + `por_v2` Bridge Circuit Breaker  
-> **Trạng thái kiểm chứng:** `11/11` Gno packages/realms (`53` unit tests + `4` multi-actor stress filetests, `57` total) · `7/7` Go off-chain packages (`88` tests, `13/13` fuzz targets, `0` external deps, `CGO_ENABLED=0`) · `36/36` `@ausd/sdk` tests (`0` runtime deps) · White & Royal Blue Web dApp (`tsc` + `vite build` 0 errors)
+> **Version:** v1.0-Verified-Production-Beta  
+> **Live Networks:** Gno.land Mainnet (`gnoland-1` · `nym-astro000/astrousd_beta/*` as `aUSDb`) & Onyx Testnet (`onyx-1` · `ausd_v3/*` as `aUSD`)  
+> **Live Web dApp:** [https://stable.astroteam.site/](https://stable.astroteam.site/)  
+> **Core Architecture:** Native `ugnot` CDP + Isolated Bridged Branches + 4-Gate Capped PSM + `por_v2` Bridge Circuit Breaker  
+> **Verification Baseline:** `11/11` Gno packages/realms (`53` unit tests + `4` multi-actor stress filetests, `57` total) · `7/7` Go off-chain packages (`88` tests, `13/13` fuzz targets, `0` external deps, `CGO_ENABLED=0`) · `36/36` `@ausd/sdk` tests (`0` runtime deps) · White & Royal Blue Web dApp (`tsc` + `vite build` 0 errors)
 
 ---
 
-## Mục lục
+## Table of Contents
 
-1. [Tầm nhìn & Bối cảnh Gno.land (`gnoland-1` & `onyx-1`)](#1-tầm-nhìn--bối-cảnh-gnoland-gnoland-1--onyx-1)
-2. [5 Vấn đề Cốt lõi của Stablecoin / DeFi & Cách aUSD Giải quyết Triệt để](#2-5-vấn-đề-cốt-lõi-của-stablecoin--defi--cách-ausd-giải-quyết-triệt-để)
-3. [Cấu trúc Thiết kế 5 Lớp & Đồ thị Phụ thuộc DAG](#3-cấu-trúc-thiết-kế-5-lớp--đồ-thị-phụ-thuộc-dag)
-4. [Cơ chế Vận hành & Toán học Cốt lõi](#4-cơ-chế-vận-hành--toán-học-cốt-lõi)
-5. [Kiến trúc Bảo mật, Mạch ngắt `por_v2` & Nhật ký Audit/Fuzzing](#5-kiến-trúc-bảo-mật-mạch-ngắt-por_v2--nhật-ký-auditfuzzing)
-6. [Kiến trúc Full-Stack Off-Chain Go (`0-dep`), `@ausd/sdk` & Giao diện White-Blue Web dApp](#6-kiến-trúc-full-stack-off-chain-go-0-dep-ausdsdk--giao-diện-white-blue-web-dapp)
-7. [Bảng So sánh Đối chiếu & Lộ trình Mainnet `gnoland-1`](#7-bảng-so-sánh-đối-chiếu--lộ-trình-mainnet-gnoland-1)
+1. [Vision & Gno.land Ecosystem Context (`gnoland-1` & `onyx-1`)](#1-vision--gnoland-ecosystem-context-gnoland-1--onyx-1)
+2. [5 Core Stablecoin & DeFi Failure Modes Solved by aUSD](#2-5-core-stablecoin--defi-failure-modes-solved-by-ausd)
+3. [5-Layer Architecture & DAG Dependency Graph](#3-5-layer-architecture--dag-dependency-graph)
+4. [Core Mechanics & Deterministic Integer Math](#4-core-mechanics--deterministic-integer-math)
+5. [Security Architecture, `por_v2` Circuit Breaker & Fuzzing/Audit Log](#5-security-architecture-por_v2-circuit-breaker--fuzzingaudit-log)
+6. [Full-Stack Off-Chain Go (`0-dep`), `@ausd/sdk` & White-Blue Web dApp](#6-full-stack-off-chain-go-0-dep-ausdsdk--white-blue-web-dapp)
+7. [Competitive Comparison & Mainnet Roadmap (`gnoland-1`)](#7-competitive-comparison--mainnet-roadmap-gnoland-1)
 
 ---
 
-## 1. Tầm nhìn & Bối cảnh Gno.land (`gnoland-1` & `onyx-1`)
+## 1. Vision & Gno.land Ecosystem Context (`gnoland-1` & `onyx-1`)
 
-Mọi hệ sinh thái Layer-1 trưởng thành đều cần một **đơn vị kế toán USD phi tập trung bản địa (Native Decentralized Unit of Account)** trước khi các giao thức phái sinh, sàn DEX tập trung thanh khoản, kho bạc DAO và thị trường cho vay có thể bứt tốc. Khi thiếu một đồng stablecoin được bảo chứng minh bạch on-chain:
+Every mature Layer-1 ecosystem requires a **native, decentralized USD unit of account** before perpetual derivatives, concentrated-liquidity DEXs, DAO treasuries, and lending markets can scale safely. Without a transparent, on-chain overcollateralized stablecoin:
 
-- **Sàn phái sinh (`AstroPerpetual`)** phải phụ thuộc vào tài sản ký quỹ giả lập (`aUSDC` testnet) hoặc hoàn toàn lệ thuộc vào cầu nối lưu ký tập trung.
-- **Sàn DEX (`GnoSwap`)** thiếu cặp định giá ổn định (`GNOT/aUSD`, `wETH/aUSD`) để Neo thanh khoản và giảm trượt giá cho nhà giao dịch.
-- **DAO & Contributor trên Gno.land (`Memba` / `GovDAO` / `AstroLock`)** không có công cụ trả lương, vesting hay quản trị ngân quỹ neo theo giá trị `$1.00` ổn định mà vẫn giữ tính chống kiểm duyệt của L1.
+- **Perpetual DEXs (`AstroPerpetual`)** remain reliant on simulated testnet margin tokens (`aUSDC`) or opaque centralized custodial wrappers.
+- **DEXs (`GnoSwap`)** lack deep, censorship-resistant USD quote pairs (`GNOT/aUSD`, `wETH/aUSD`) to anchor liquidity and minimize slippage.
+- **DAOs & Contributors on Gno.land (`Memba` / `GovDAO` / `AstroLock`)** lack a `` `$1.00` ``-pegged asset for streaming salaries, token vesting, and treasury management without introducing centralized freeze risk.
 
-**aUSD (`Astro USD`, GRC-20 6 chữ số thập phân đăng ký chuẩn `gno.land/r/nt/grc20reg/v0`)** được xây dựng như mảnh ghép tiền tệ trung tâm hoàn thiện **Astro DeFi Flywheel** trên Gno.land:
+**aUSD (`Astro USD`, 6-decimal GRC-20 registered via `gno.land/r/nt/grc20reg/v0`)** completes the **Astro DeFi Flywheel** on Gno.land (`Astro USD Beta / aUSDb` on Mainnet `gnoland-1`, `aUSD` on Onyx `onyx-1`):
 
 ```mermaid
 flowchart LR
-    Oracle["AstroOracle v2\n(oracle_v2 + por_v2)"] -->|"Giá 8-dec Ed25519\n& Chứng thực PoR"| AUSD["aUSD Protocol\n(cdp_engine + stability_pool + psm)"]
-    AUSD -->|"Margin & ALP Vault\nthay thế mock aUSDC"| Perp["AstroPerpetual\n(Perp DEX)"]
-    AUSD -->|"Cặp thanh khoản GNOT/aUSD\n& Phase 2 CLMM LP NFT"| Swap["GnoSwap\n(CLMM DEX)"]
-    AUSD -->|"Vesting & Payroll\ntương thích PositionAdapter"| Lock["AstroLock\n& Memba DAO"]
-    Perp -->|"Nhu cầu đúc aUSD\n& doanh thu hệ sinh thái"| AUSD
-    Swap -->|"Thanh khoản Arbitrage\ngiữ chặt peg 1.00 USD"| AUSD
+    Oracle["AstroOracle v2\n(oracle_v2 + por_v2)"] -->|"8-dec Ed25519 Prices\n& PoR Attestations"| AUSD["aUSD Protocol\n(cdp_engine + stability_pool + psm)"]
+    AUSD -->|"Margin & ALP Vault\n(replaces mock aUSDC)"| Perp["AstroPerpetual\n(Perp DEX)"]
+    AUSD -->|"GNOT/aUSD Pools\n& Phase 2 CLMM LP NFT"| Swap["GnoSwap\n(CLMM DEX)"]
+    AUSD -->|"Vesting & Payroll\nvia PositionAdapter"| Lock["AstroLock\n& Memba DAO"]
+    Perp -->|"Borrow Demand\n& Ecosystem Revenue"| AUSD
+    Swap -->|"Arbitrage Depth\nAnchors 1.00 USD Peg"| AUSD
 ```
 
-Thay vì sao chép nguyên bản một mô hình CDP cũ dễ tổn thương trước cú sốc thanh khoản L1 hoặc sụp đổ cầu nối, **aUSD** kết hợp các bài học đắt giá nhất của ngành DeFi giai đoạn 2022–2025: **cô lập nhánh thế chấp**, **thị trường lãi suất tự chủ kèm ủy quyền không lưu ký**, **Stability Pool O(1) chống triệt tiêu độ chính xác**, **Capped PSM giới hạn `<= 25%` cung kèm mạch ngắt depeg `$0.985`**, và **mạch ngắt Proof-of-Reserve `por_v2`** ở tầng cầu nối.
+Rather than cloning legacy CDP designs vulnerable to L1 liquidity shocks or bridge exploits, **aUSD** synthesizes the hardest-won DeFi engineering lessons from 2022–2025: **strict collateral branch isolation**, **user-set interest markets with non-custodial delegation**, **precision-safe O(1) Stability Pool math**, **a `<= 25%` Capped PSM with a `` `$0.985` `` depeg guard**, and **autonomous `por_v2` Proof-of-Reserve circuit breakers**.
 
 ---
 
-## 2. 5 Vấn đề Cốt lõi của Stablecoin / DeFi & Cách aUSD Giải quyết Triệt để
+## 2. 5 Core Stablecoin & DeFi Failure Modes Solved by aUSD
 
-| # | Vấn đề lịch sử trong DeFi | Nguyên nhân gốc rễ | Giải pháp kiến trúc trong `aUSD` | Thực thi & Kiểm chứng cụ thể |
-| :--- | :--- | :--- | :--- | :--- |
-| **1** | **Xoáy phản xạ đơn tài sản L1 (Single-L1 Reflexivity)** | Stablecoin chỉ thế chấp bởi một token L1 thanh khoản mỏng (`GNOT`) dễ rơi vào vòng xoáy thanh lý dây chuyền khi giá L1 giảm `-50%`. | **Đa nhánh thế chấp cô lập (Isolated Collateral Branches):** `ugnot` đặt biên an toàn khởi điểm `MCR = 150%`, `CCR = 180%`, `SCR = 115%`, tách biệt hoàn toàn với `wETH` (`MCR = 125%`) và `ibcUSDC` PSM. | `BranchConfig` & `BranchSPState` cô lập theo `branchID`; stress test `ugnot_cdp_filetest.gno` kiểm chứng GNOT giảm `-50%` (`$2.00 -> $1.00`). |
-| **2** | **Lây lan sập cầu nối (Bridge Hack Contagion — Multichain / Fantom 2023)** | Khi tài sản wrapped trên chuỗi đích mất bảo chứng ở chuỗi nguồn, kẻ tấn công mang token mất giá trị đúc cạn stablecoin rồi rút sạch tài sản tốt trong cùng pool. | **Mạch ngắt `por_v2` + Cô lập nhánh tuyệt đối:** Mọi thao tác mở rộng nợ ở nhánh `BRIDGED_GRC20` buộc gọi `por_guard.AssertBridgeHealthy(reserveID)` -> `por_v2.AssertMintAllowed(reserveID, 0)`. Khi dự trữ cầu nối `< 100%`, `AutoPaused` khóa tức thì riêng nhánh bị ảnh hưởng và cho phép `TriggerBranchShutdown`. | `r/ausd/por_guard/guard.gno`, `cdp_engine/operations.gno`, filetest `por_bridge_guard_filetest.gno` (`WETH_BRIDGE = 92%` chặn `weth` ngay lập tức, `ugnot` hoạt động `100%`). |
-| **3** | **Lây lan depeg Stablecoin tập trung (USDC / SVB 2023)** | PSM không giới hạn tỷ trọng và không kiểm tra giá oracle cho phép kẻ tấn công nạp USDC `$0.90` đổi lấy `1.00` stablecoin phi tập trung, đẩy toàn bộ rủi ro lưu ký sang người giữ stablecoin. | **4-Gate Capped PSM + Thoát bất đối xứng:** `SwapInToAUSD` đồng thời kiểm tra 4 cổng: `!paused`, `por_v2 >= 100%`, `USDC/USD >= $0.985` (`ErrStablecoinDepegged`), và trần kép `min(HardCapAusd, TotalSupply * 25%)`. Trong khi đó `SwapOutFromAUSD` **luôn mở** để người dùng tự thoát thanh khoản. | `r/ausd/psm/psm.gno`, filetest `psm_depeg_guard_filetest.gno` (`USDC = $0.95` chặn `SwapIn`, `SwapOut` vẫn thành công, `CheckInvariants() == nil`). |
-| **4** | **Trải nghiệm chỉnh lãi thủ công & Lỗi triệt tiêu độ chính xác Stability Pool (Liquity V2 — 02/2025)** | (a) Người dùng phổ thông bị redeem bất ngờ vì quên điều chỉnh lãi suất vay; (b) Các đợt thanh lý sâu làm hệ số `P` tụt về `0`, hoặc cơ chế bù sai số nợ (`LastDebtError` refund) làm tổng quyền rút vượt quá tài sản thực. | **(a) `Auto-Rate Delegate` không lưu ký:** Ủy quyền trong biên `[minRateBps, maxRateBps]` chỉ được gọi `UpdateDelegatedRate` (không chạm được collateral/debt, cấm gọi trong cooldown 7 ngày); **(b) Toán học `P/S/B/Epoch/Scale` 192-bit không hoàn sai số nợ:** Giữ bất biến `1e9 <= P <= 1e18`, tự động tăng `Scale` tối đa `+2`/lần, `loss = ceil(debt * 1e18 / TD)` không refund. | `p/ausd/math/stability_pool.gno`, `r/ausd/stability_pool`, `offchain/pkg/mathfuzz` (`4.45M+` execs fuzzing `0` sai lệch), `TestSPDeepOffsetNoRefundRegression`. |
-| **5** | **Phình Storage Deposit & Ràng buộc Bất biến trên GnoVM** | GnoVM tính storage deposit cho state tồn đọng và triển khai tuần tự yêu cầu đồ thị import không vòng lặp (DAG). Nếu để node chết trong `avl.Tree` hoặc vòng lặp giữa `cdp_engine` và `stability_pool`, hệ thống sẽ tốn gas và không thể deploy. | **Kiến trúc DAG 5 lớp + Thu hồi Storage sạch:** Xóa triệt để node khỏi cả 3 cây `vaults`, `ownerVaults`, `SortedVaultIndex` khi `CloseVault`/`LiquidateBatch`/full `Redeem`; cọc `LiqGasReserveAusd = 10 aUSD` tài trợ gas cho keeper; `stability_pool` không import `cdp_engine`. | `gno list ./...` (`32` packages, 0 chu trình), `deploy-onyx.ps1 -StageOnly` (`0` import leaks), `CheckInvariants()` kiểm tra đồng bộ 3 cây AVL. |
+| # | Historical DeFi Failure Mode | Root Cause | `aUSD` Architectural Solution | Verification & Code Evidence |
+| :---: | :--- | :--- | :--- | :--- |
+| **1** | **Single-L1 Reflexive Death Spirals** | Stablecoins backed exclusively by a thinly traded L1 token (`GNOT`) risk cascading liquidations during a `-50%` drawdown. | **Isolated Multi-Asset Collateral Branches:** `ugnot` launches with conservative safety buffers (`MCR = 150%`, `CCR = 180%`, `SCR = 115%`), completely isolated from `wETH` (`MCR = 125%`) and `ibcUSDC` PSM. | Per-branch `BranchConfig` & `BranchSPState` keyed by `branchID`; `ugnot_cdp_filetest.gno` stress-tests a `-50%` `GNOT` drop (`` `$2.00 -> $1.00` ``). |
+| **2** | **Bridge Hack Contagion (Multichain / Fantom 2023)** | When a wrapped asset loses backing on its origin chain, attackers deposit devalued bridged tokens into a shared pool to mint stablecoins and drain healthy collateral. | **`por_v2` Circuit Breaker + Absolute Branch Isolation:** Every debt-expanding or collateral-withdrawing call on `BRIDGED_GRC20` invokes `por_guard.AssertBridgeHealthy(reserveID)` -> `por_v2.AssertMintAllowed(reserveID, 0)`. If bridge backing drops `< 100%`, `AutoPaused` immediately freezes the compromised branch while `TriggerBranchShutdown` unwinds it safely. | `r/ausd/por_guard/guard.gno`, `cdp_engine/operations.gno`, `por_bridge_guard_filetest.gno` (`WETH_BRIDGE = 92%` blocks `"weth"` immediately while `"ugnot"` continues `100%`). |
+| **3** | **Centralized Stablecoin Depeg Spillover (USDC / SVB 2023)** | Uncapped PSM modules without oracle floor checks let arbitrageurs swap depegged `` `$0.90` `` `USDC` for `` `1.00` `` decentralized stablecoin, socializing custodial risk. | **4-Gate Capped PSM + Asymmetric Exit:** `SwapInToAUSD` enforces 4 simultaneous gates: `!paused`, `por_v2 >= 100%`, `` `USDC/USD >= $0.985` `` (`ErrStablecoinDepegged`), and dual cap `min(HardCapAusd, TotalSupply * 25%)`. Meanwhile, `SwapOutFromAUSD` remains **open** for user exits. | `r/ausd/psm/psm.gno`, `psm_depeg_guard_filetest.gno` (`` `USDC = $0.95` `` blocks `SwapIn`, `SwapOut` succeeds, `CheckInvariants() == nil`). |
+| **4** | **Manual Rate Fatigue & Stability Pool Precision Collapse (Liquity V2 — Feb 2025)** | (a) Passive borrowers forget to adjust rates and face surprise redemptions; (b) deep liquidations cause `P` to underflow to `0`, or flawed `LastDebtError` refunds inflate claims beyond pool reserves. | **(a) Non-Custodial `Auto-Rate Delegate`:** Delegates bounded by `[minRateBps, maxRateBps]` can only invoke `UpdateDelegatedRate` outside the 7-day cooldown (never touching collateral or debt); **(b) 192-bit `P/S/B/Epoch/Scale` without debt-error refund:** Enforces `1e9 <= P <= 1e18`, `Scale++` up to `+2`/offset, `loss = ceil(debt * 1e18 / TD)` with zero refund. | `p/ausd/math/stability_pool.gno`, `r/ausd/stability_pool`, `offchain/pkg/mathfuzz` (`4.45M+` fuzz execs, `0` violations), `TestSPDeepOffsetNoRefundRegression`. |
+| **5** | **Storage Deposit Bloat & Import Cycles on GnoVM** | GnoVM charges storage deposits for orphaned state nodes and requires strictly acyclic package imports (`addpkg` -> `inert` -> enable). | **5-Layer Strict DAG + Clean Node Pruning:** `CloseVault`, `LiquidateBatch`, and full `Redeem` delete nodes from all 3 AVL trees (`vaults`, `ownerVaults`, `SortedVaultIndex`); `LiqGasReserveAusd` funds keeper gas; `stability_pool` never imports `cdp_engine`. | `gno list ./...` (`32` pkgs, 0 cycles), `deploy-mainnet.ps1`/`deploy-onyx.ps1 -StageOnly` (`0` import leaks), `CheckInvariants()` audits all 3 AVL indexes. |
 
 ---
 
-## 3. Cấu trúc Thiết kế 5 Lớp & Đồ thị Phụ thuộc DAG
+## 3. 5-Layer Architecture & DAG Dependency Graph
 
-![Kiến trúc 5 lớp của giao thức aUSD trên Gno.land](./assets/ausd-architecture.jpg)
+![5-Layer Architecture of the aUSD Protocol on Gno.land](./assets/ausd-architecture.jpg)
 
-Trên GnoVM, mỗi package và realm được đăng ký tuần tự bằng `gnokey maketx addpkg` rồi chờ kích hoạt tại khối `inert`. Do đó, toàn bộ codebase on-chain của **aUSD** tuân thủ nghiêm ngặt đồ thị phụ thuộc một chiều (**DAG — Directed Acyclic Graph**) 5 cấp độ:
+On GnoVM, each package and realm is submitted sequentially (`gnokey maketx addpkg`) and activated cleanly. Therefore, the entire **aUSD** on-chain codebase enforces a strict 5-level **Directed Acyclic Graph (DAG)**:
 
 ```mermaid
 flowchart TB
@@ -117,105 +118,105 @@ flowchart TB
     end
 ```
 
-### 3.1. Danh mục đầy đủ 11 Gno Packages & Realms
+### 3.1. Complete Inventory of All 11 Gno Packages & Realms
 
-| Cấp | Module Path (`gno/`) | Trách nhiệm chính | Trạng thái kiểm thử |
-| :---: | :--- | :--- | :--- |
+| Level | Base Module Path (`gno/`) | Primary Responsibility | Test Status |
+| :---: | :--- | :--- | :---: |
 | **L1** | `gno.land/p/ausd/fp` | `AddU64`, `SubU64`, `MulU64`, `MulDiv64Floor/Ceil`, 192-bit `MulDivU128x64Floor/Ceil`, `NormalizeToScale`, `Usd8ToAusd6Floor/Ceil`, `ParseU128`/`U128String` | `9/9` PASS |
-| **L1** | `gno.land/p/ausd/types` | `BranchConfig`, `BranchState`, `Vault`, `RateDelegateConfig`, `SPDeposit`, `PSMConfig`, `SPPositionView`, kiểm tra giới hạn quản trị (`MCR >= 110%`, `Cooldown <= 14d`, `PSM MaxSupplyBps <= 50%`), sentinel errors | `7/7` PASS |
+| **L1** | `gno.land/p/ausd/types` | `BranchConfig`, `BranchState`, `Vault`, `RateDelegateConfig`, `SPDeposit`, `PSMConfig`, `SPPositionView`, bounded governance checks (`MCR >= 110%`, `Cooldown <= 14d`, `PSM MaxSupplyBps <= 50%`), sentinel errors | `7/7` PASS |
 | **L1** | `gno.land/p/ausd/math` | `CollValueUsd8`, `ICRBps`/`TCRBps`, `MaxDebtForCollateral`, `MinCollateralForDebt`, `AccruedInterest`, `RateChangeFee`, `SplitFee` (`75/15/10`), `SPOffset`/`SPDistributeYield`/`SPCompoundedDeposit`/`SPGain`, `Redistribute`/`PendingRedist`, `ExpNegE18`/`DecayBaseRate`/`UpdateBaseRateOnRedeem` | `24/24` PASS |
-| **L2** | `gno.land/r/ausd/ausd` | Token GRC-20 `"Astro USD"` (`aUSD`, 6 decimals), `grc20reg.Register`, `Minter` ACL (`cdp_engine`, `psm`), `GlobalDebtCap`, `Burn`/`BurnFrom`, `SetMintPaused`, 2-step Admin, `ExportTokenJSON`, `Render` | `1/1` PASS |
-| **L2** | `gno.land/r/ausd/oracle_adapter` | Wrapper cứng cho `oracle_v2`: `VerifyLatestOrNewer`, `VerifyStateless`, `Decimals == 8` (`GNO-L6`), `RoundID == 0` deviation guard (`GNO-C4`), ring TWAP (`GNO-M8b`), `BindExternalTWAP`, Oracle Safe Mode (`SafeModeStatus`, `AssertDebtExpansionAllowed`, `LastGoodPrice`) | `5/5` PASS |
-| **L2** | `gno.land/r/ausd/por_guard` | `IsBridgeHealthy` / `BridgeStatus` / `AssertBridgeHealthy` luôn gọi `por_v2.AssertMintAllowed(reserveID, 0)`; `CheckPSMCollateralPrice` chặn `USDC < $0.985` (`ErrStablecoinDepegged` + `PSMDepegGuardTripped`) | `2/2` PASS |
-| **L2** | `gno.land/r/ausd/mock_bridged/mock_weth` | Mock `wETH` 8 decimals trên `grc20reg` + faucet cooldown cho Onyx Testnet / Demo | `1/1` PASS |
-| **L2** | `gno.land/r/ausd/mock_bridged/mock_ibcusdc` | Mock `ibcUSDC` 6 decimals trên `grc20reg` + faucet cooldown cho Onyx Testnet / Demo | `1/1` PASS |
-| **L3** | `gno.land/r/ausd/stability_pool` | Pool cô lập từng nhánh (`ugnot`, `weth`...), `MinDepositAusd = 10 aUSD`, `Deposit`/`Withdraw`/`ClaimGains`/`CompoundYield`, engine-only `OffsetDebt`/`DistributeInterest`, `sweepEmptyPool` (`GNO-H4`), `CheckInvariants` | `1/1` PASS |
+| **L2** | `gno.land/r/ausd/ausd` | 6-dec GRC-20 stablecoin (`Astro USD Beta` / `aUSDb` on Mainnet, `Astro USD` / `aUSD` on Onyx), `grc20reg.Register`, `Minter` ACL (`cdp_engine`, `psm`), `GlobalDebtCap`, `Burn`/`BurnFrom`, `SetMintPaused`, 2-step Admin, `ExportTokenJSON`, `Render` | `1/1` PASS |
+| **L2** | `gno.land/r/ausd/oracle_adapter` | Hardened `oracle_v2` wrapper: `VerifyLatestOrNewer`, `VerifyStateless`, `Decimals == 8` (`GNO-L6`), `RoundID == 0` deviation guard (`GNO-C4`), ring TWAP (`GNO-M8b`), `BindExternalTWAP`, Oracle Safe Mode (`SafeModeStatus`, `AssertDebtExpansionAllowed`, `LastGoodPrice`) | `5/5` PASS |
+| **L2** | `gno.land/r/ausd/por_guard` | `IsBridgeHealthy` / `BridgeStatus` / `AssertBridgeHealthy` calling `por_v2.AssertMintAllowed(reserveID, 0)`; `CheckPSMCollateralPrice` rejecting `` `USDC < $0.985` `` (`ErrStablecoinDepegged` + `PSMDepegGuardTripped`) | `2/2` PASS |
+| **L2** | `gno.land/r/ausd/mock_bridged/mock_weth` | Mock `wETH` (8 decimals on `grc20reg`) with cooldown faucet for Onyx Testnet / Local Devnet only *(excluded on Mainnet)* | `1/1` PASS |
+| **L2** | `gno.land/r/ausd/mock_bridged/mock_ibcusdc` | Mock `ibcUSDC` (6 decimals on `grc20reg`) with cooldown faucet for Onyx Testnet / Local Devnet only *(excluded on Mainnet)* | `1/1` PASS |
+| **L3** | `gno.land/r/ausd/stability_pool` | Isolated per-branch pools (`ugnot`, `weth`...), `MinDepositAusd = 10 aUSD`, `Deposit`/`Withdraw`/`ClaimGains`/`CompoundYield`, engine-only `OffsetDebt`/`DistributeInterest`, `sweepEmptyPool` (`GNO-H4`), `CheckInvariants` | `1/1` PASS |
 | **L4** | `gno.land/r/ausd/cdp_engine` | `RegisterBranch`/`RegisterBranchParams`, `OpenVaultUgnot`/`OpenVaultGRC20`, `AdjustVault`, `CloseVault`, `SetRateDelegate`/`UpdateDelegatedRate`, `LiquidateBatch` (CSV + `[]uint64`), `Redeem`, `TriggerBranchShutdown`/`RedeemFromShutdownBranch`, Phase 2 `CollateralPositionAdapter` & `HarvestAndRepay`, JSON exports, `CheckInvariants` | `1` unit + `3` stress filetests PASS |
-| **L4** | `gno.land/r/ausd/psm` | `ConfigureAsset`/`ConfigureAssetParams`, 4-gate `SwapInToAUSD`, asymmetric `SwapOutFromAUSD`, `SweepFees` (chỉ phí aUSD, không chạm custody), `ExportPSMJSON`, `CheckInvariants` | `1` unit + `1` stress filetest PASS |
+| **L4** | `gno.land/r/ausd/psm` | `ConfigureAsset`/`ConfigureAssetParams`, 4-gate `SwapInToAUSD`, asymmetric `SwapOutFromAUSD`, `SweepFees` (accrued `aUSD` fees only, zero custody access), `ExportPSMJSON`, `CheckInvariants` | `1` unit + `1` stress filetest PASS |
 
-### 3.2. Cấu hình Mạng & Đồng bộ ABI 4 Tầng
+### 3.2. Network Deployments & 4-Layer ABI Parity
 
-| Mạng | Chain ID | Namespace | `oracle_v2` | `por_v2` |
-| :--- | :--- | :--- | :--- | :--- |
-| **Onyx Testnet** | `onyx-1` | `g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x` | `gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/astrooracle/oracle_v2` *(Live 24/7)* | `gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/astrooracle/por_v2` *(Step 0 via `scripts/deploy-por-v2-onyx.ps1`)* |
-| **Mainnet** | `gnoland-1` | `nym-astro000` | `gno.land/r/nym-astro000/astrooracle/oracle_v2` *(Live)* | `gno.land/r/nym-astro000/astrooracle/por_v2` *(Live)* |
-| **Local Devnet** | `dev` | *(root)* | `gno.land/r/astrooracle/oracle_v2` | `gno.land/r/astrooracle/por_v2` |
+| Network | Chain ID | Namespace & Prefix | `oracle_v2` | `por_v2` | Deployment Record |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Mainnet** | `gnoland-1` | `nym-astro000` / `astrousd_beta` *(Active, `9/9` modules)* | `gno.land/r/nym-astro000/astrooracle/oracle_v2` | `gno.land/r/nym-astro000/astrooracle/por_v2` | [`MAINNET_DEPLOYMENT.md`](./MAINNET_DEPLOYMENT.md) |
+| **Onyx Testnet** | `onyx-1` | `g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x` / `ausd_v3` *(Active, `11/11` modules)* | `gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/astrooracle/oracle_v2` | `gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/astrooracle/por_v2` | [`ONYX_DEPLOYMENT.md`](./ONYX_DEPLOYMENT.md) |
+| **Local Devnet** | `dev` | *(root)* | `gno.land/r/astrooracle/oracle_v2` | `gno.land/r/astrooracle/por_v2` | `scripts/run-local.ps1` |
 
-Toàn bộ 4 tầng — **Gno Realms (`gno/r/ausd/*`)**, **Go Services (`offchain/cmd/*`)**, **TypeScript SDK (`sdk/ts`)**, và **Deploy Scripts (`scripts/deploy-onyx.ps1`)** — đều đồng bộ chính xác 100% tên hàm, thứ tự tham số và lược đồ JSON:
-- `branchID` chuẩn hóa chữ thường: `"ugnot"`, `"weth"`; tài sản PSM: `"ibcUSDC"`.
-- Scalar CLI wrappers cho `gnokey maketx call`: `cdp_engine.RegisterBranchParams` (`21` args), `psm.ConfigureAssetParams` (`10` args), `cdp_engine.LiquidateBatch(branchID, vaultIDsCSV, packedObs)`.
+All 4 layers — **Gno Realms (`gno/r/ausd/*`)**, **Go Services (`offchain/cmd/*`)**, **TypeScript SDK (`sdk/ts`)**, and **Deploy Scripts (`scripts/`)** — maintain strict 1:1 ABI and JSON schema parity:
+- Lowercase canonical `branchID`: `"ugnot"`, `"weth"`; PSM asset ID: `"ibcUSDC"`.
+- Scalar CLI wrappers for `gnokey maketx call`: `cdp_engine.RegisterBranchParams` (`21` args), `psm.ConfigureAssetParams` (`10` args), `cdp_engine.LiquidateBatch(branchID, vaultIDsCSV, packedObs)`.
 - Query JSON exports: `ExportBranchesJSON()`, `ExportBranchJSON(id)`, `ExportVaultJSON(vid)`, `ExportVaultsJSON(branchID, offset, limit)`, `ExportVaultsByOwnerJSON(owner)`, `ExportRateCurveJSON(branchID, bandBps)`, `ExportSolvencyStatelessJSON(packedFeeds)`, `ExportPoolJSON(branchID)`, `GetDepositorPositionJSON(branchID, user)`, `ExportPSMJSON()`, `ExportTokenJSON()`, `BridgeStatus(reserveID)`.
 
 ---
 
-## 4. Cơ chế Vận hành & Toán học Cốt lõi
+## 4. Core Mechanics & Deterministic Integer Math
 
-![Cơ chế Giữ Peg hai chiều và Dòng tiền Thực của aUSD](./assets/ausd-peg-flywheel.jpg)
+![Two-Way Peg Mechanism and Real Yield Flywheel of aUSD](./assets/ausd-peg-flywheel.jpg)
 
-Mọi phép tính trong `p/ausd/fp` và `p/ausd/math` đều dùng **100% số nguyên xác định (`uint64`, `types_v2.U128`, trung gian 192-bit từ `math/bits`) — tuyệt đối KHÔNG dùng `float32`/`float64` hay `math.Pow`**. Quy tắc làm tròn vàng luôn nghiêng về an toàn giao thức: giá trị trả ra cho người dùng làm tròn xuống (`Floor`), nghĩa vụ nợ / phí / điều kiện MCR làm tròn lên (`Ceil`).
+Every calculation in `p/ausd/fp` and `p/ausd/math` uses **100% deterministic integer arithmetic (`uint64`, `types_v2.U128`, 192-bit intermediates via `math/bits`) — strictly ZERO `float32`/`float64` or `math.Pow`**. The golden rounding rule always favors protocol solvency: values credited to users round **Floor**; user debt, fees, and collateral checks round **Ceil**.
 
-### 4.1. Định giá Tài sản Thế chấp & Tỷ lệ Bảo chứng (`ICR` / `TCR`)
+### 4.1. Collateral Valuation & Collateral Ratios (`ICR` / `TCR`)
 
-Với lượng tài sản thế chấp `coll` (độ chính xác `collDec` bất kỳ: `6`, `8`, `18`...), giá oracle `priceUsd8` (`1e8`, bắt buộc `Decimals == 8`), và tổng nợ hiệu dụng `totalDebtAusd` (`1e6`, bao gồm gốc nợ + nợ phân bổ lại + lãi tích lũy + `LiqGasReserveAusd = 10 aUSD`):
+For collateral `coll` (with arbitrary `collDec`: `6`, `8`, `18`...), `oracle_v2` price `priceUsd8` (`1e8`, enforced `Decimals == 8`), and total effective debt `totalDebtAusd` (`1e6`, including principal + redistributed debt + accrued interest + `LiqGasReserveAusd`):
 
 ```text
-CollValueUsd8 = floor(coll * priceUsd8 / 10^collDec)
+CollValueUsd8   = floor(coll * priceUsd8 / 10^collDec)
 AccruedInterest = ceil(PrincipalDebt * AnnualRateBps * dt / (10_000 * 31_536_000))
-ICR_bps = floor(CollValueUsd8 * 100 / TotalDebtAusd)    // vì BpsScale / UsdToAusdFactor = 10_000 / 100 = 100
+ICR_bps         = floor(CollValueUsd8 * 100 / TotalDebtAusd)    // since BpsScale / UsdToAusdFactor = 10_000 / 100 = 100
 ```
 
-| Tham số rủi ro | Branch `"ugnot"` (Native) | Branch `"weth"` (Bridged + PoR) | Branch `"watom"` (Phase 2) | Phase 2 CLMM LP NFT (`LP_NFT_FUTURE`) |
+| Risk Parameter | `"ugnot"` Branch (Native) | `"weth"` Branch (Bridged + PoR) | `"watom"` Branch (Phase 2) | Phase 2 CLMM LP NFT (`LP_NFT_FUTURE`) |
 | :--- | :---: | :---: | :---: | :---: |
 | **MCR / CCR / SCR** | `150% / 180% / 115%` | `125% / 150% / 110%` | `140% / 165% / 112%` | `135% / 160% / 115%` |
-| **MinDebt / LiqGasReserve** | `100 aUSD / 10 aUSD` | `100 aUSD / 10 aUSD` | `100 aUSD / 10 aUSD` | `250 aUSD / 15 aUSD` |
-| **Thưởng thanh lý (SP / Keeper)** | `5.0% / 0.5%` | `4.5% / 0.5%` | `5.0% / 0.5%` | `6.0% / 1.0%` |
-| **Khung lãi suất & Cooldown** | `0.50%–50.00%` / `7 ngày` | `0.50%–50.00%` / `7 ngày` | `0.50%–50.00%` / `7 ngày` | `0.50%–50.00%` *(tự trả nợ qua `HarvestAndRepay`)* |
-| **PoR Guard (`por_v2`)** | Không cần (L1 Native) | `WETH_BRIDGE >= 100%` | `WATOM_BRIDGE >= 100%` | Kiểm tra theo tài sản cặp |
+| **MinDebt / LiqGasReserve** | `100 / 10 aUSD` *(Mainnet Beta: `2 / 0.5 aUSDb`)* | `100 / 10 aUSD` | `100 / 10 aUSD` | `250 / 15 aUSD` |
+| **Liquidation Bonus (SP / Keeper)** | `5.0% / 0.5%` | `4.5% / 0.5%` | `5.0% / 0.5%` | `6.0% / 1.0%` |
+| **Rate Bounds & Cooldown** | `0.50%–50.00%` / `7 days` | `0.50%–50.00%` / `7 days` | `0.50%–50.00%` / `7 days` | `0.50%–50.00%` *(self-repaid via `HarvestAndRepay`)* |
+| **PoR Guard (`por_v2`)** | None required (L1 Native) | `WETH_BRIDGE >= 100%` | `WATOM_BRIDGE >= 100%` | Underlying pair reserves |
 
-**Mở rộng Phase 2 (Self-Repaying GnoSwap CLMM LP NFT):** `cdp_engine` đã khai báo sẵn interface `CollateralPositionAdapter` (`ValueUsd8`, `HarvestFeesAusd`), `RegisterPositionAdapter` và `HarvestAndRepay(cur, vaultID)` để cắm trực tiếp vị thế thanh khoản GnoSwap CLMM (định giá bằng Fair-Price từ `AstroOracle`, miễn nhiễm flash-loan `Slot0`) giúp phí giao dịch tự động khấu trừ gốc nợ Vault.
+**Phase 2 Extension (Self-Repaying GnoSwap CLMM LP NFT):** `cdp_engine` already exposes `CollateralPositionAdapter` (`ValueUsd8`, `HarvestFeesAusd`), `RegisterPositionAdapter`, and `HarvestAndRepay(cur, vaultID)` to accept GnoSwap CLMM LP NFTs priced with `AstroOracle` Fair-Price (immune to `Slot0` flash-loan attacks) so swap fees automatically pay down vault debt.
 
-### 4.2. Thị trường Lãi suất Tự chủ, Hàng chờ Redemption AVL & Cooldown 7 Ngày
+### 4.2. User-Set Interest Rates, AVL Redemption Queue & 7-Day Cooldown
 
-- **Hàng chờ Redemption `O(log N + k)`:** Mọi Vault mở trong một nhánh được lập chỉ mục trong cây `SortedVaultIndex` (`avl.Tree`) theo khóa cố định độ dài `"%06d:%020d"` (`AnnualRateBps:VaultID`). Khi `Redeem` thực thi, giao thức duyệt từ lãi suất thấp nhất tăng dần (tối đa `maxIterations`, mặc định `50` Vault/TX) và trừ nợ song song collateral tương ứng tại giá `oracle_v2`.
-- **Phí đổi lãi suất chống spam (7-Day Upfront Cooldown):** Nếu chủ Vault đổi lãi suất trước khi đủ `604,800s` (7 ngày), hệ thống tính phí trả trước bằng đúng 7 ngày lãi suất theo mức lãi mới (`ceil(debt * newRateBps * 604800 / (10000 * 31536000))`), đồng thời áp dụng đầy đủ kiểm tra `MCR`, `CCR`, `DebtCap`, `por_guard` và `Oracle Safe Mode`.
-- **Auto-Rate Delegate không lưu ký:** Chủ Vault ủy quyền cho `ausd-keeper` (hoặc chiến lược tự động) trong biên `[minRateBps, maxRateBps]` bằng `SetRateDelegate`. Delegate **chỉ** gọi được `UpdateDelegatedRate` sau khi hết cooldown 7 ngày — bị từ chối tuyệt đối ở `AdjustVault`/`CloseVault` nên không bao giờ chạm tới collateral hay nợ gốc.
-- **Suy giảm hàm mũ thuần số nguyên cho `RedeemBaseRateBps` (Bán rã 12h):**
-  - Với `k = dt / halfLife` (`halfLife = 43200s`) và `r = dt % halfLife`:
-    `y = floor(r * 693_147_180_559_945_309 / halfLife)`, tính `F = exp(-y / 1e18)` bằng chuỗi Taylor số nguyên đan dấu `term_n = floor(term_{n-1} * y / (1e18 * n))` đến khi `term_n == 0`, rồi tính `decayed = floor(base * F / 1e18) >> k`.
-  - Khi redeem lượng `redeemedAusd` trên tổng nợ nhánh `branchDebt`: `delta = ceil(redeemedAusd * 5000 / branchDebt)`, `RedeemFeeBps = clamp(MinRedeemFeeBps + newBase, 50, 500)`. Phí thu bằng collateral chuyển `100%` vào `ProtocolReserve`.
+- **Redemption Queue `O(log N + k)`:** Every open vault in a branch is indexed in `SortedVaultIndex` (`avl.Tree`) using fixed-width keys `"%06d:%020d"` (`AnnualRateBps:VaultID`). `Redeem` iterates strictly from lowest interest rate upward (bounded by `maxIterations`, default `50` vaults/tx), retiring debt and transferring corresponding collateral at live `oracle_v2` prices.
+- **Anti-Spam 7-Day Upfront Cooldown Fee:** Changing interest rates before `604,800s` (7 days) elapses charges an upfront fee equal to 7 days of interest at the new rate (`ceil(debt * newRateBps * 604800 / (10000 * 31536000))`) and enforces full `MCR`, `CCR`, `DebtCap`, `por_guard`, and `Oracle Safe Mode` checks.
+- **Non-Custodial `Auto-Rate Delegate`:** Vault owners can authorize `ausd-keeper` (or another address) within `[minRateBps, maxRateBps]` via `SetRateDelegate`. Delegates can **only** invoke `UpdateDelegatedRate` outside the 7-day cooldown and are hard-blocked from `AdjustVault`/`CloseVault` — never touching collateral or debt.
+- **Pure-Integer Exponential Decay for `RedeemBaseRateBps` (12h Half-Life):**
+  - With `k = dt / halfLife` (`halfLife = 43200s`) and remainder `r = dt % halfLife`:
+    `y = floor(r * 693_147_180_559_945_309 / halfLife)`, compute `F = exp(-y / 1e18)` using an alternating integer Taylor series `term_n = floor(term_{n-1} * y / (1e18 * n))` until `term_n == 0`, then `decayed = floor(base * F / 1e18) >> k`.
+  - On redeeming `redeemedAusd` against `branchDebt`: `delta = ceil(redeemedAusd * 5000 / branchDebt)`, `RedeemFeeBps = clamp(MinRedeemFeeBps + newBase, 50, 500)`. Redemption fees accrue `100%` to `ProtocolReserve`.
 
-### 4.3. Stability Pool O(1) (`P/S/B/Epoch/Scale`), Phân bổ Lãi `75/15/10` & Debt Redistribution
+### 4.3. O(1) Stability Pool (`P/S/B/Epoch/Scale`), `75/15/10` Real Yield & Redistribution
 
-- **Phân bổ Dòng tiền Thực (Real Yield — không token lạm phát):**
-  - **`75%`** lãi vay `aUSD` -> Stability Pool Depositors (chia tức thì qua hệ số `B[epoch][scale]`, làm tròn `Floor`).
-  - **`15%`** -> `ProtocolReserve` (quỹ bảo hiểm nợ xấu 1:1, nhận thêm phần dư làm tròn để bảo toàn tổng `sp + reserve + eco == fee`).
-  - **`10%`** -> `EcosystemTreasury` (trả phí `AstroOracle fee_escrow` và hạ tầng vận hành).
-- **Thuật toán Thanh lý 3 lớp trong `LiquidateBatch`:**
-  1. **Lớp 1 — Stability Pool O(1):** `cdp_engine` chuyển collateral (chiết khấu `+5%` / `+4.5%`) sang `stability_pool`, sau đó gọi `OffsetDebt`. Pool cập nhật:
+- **Real Yield Distribution (Zero Inflationary Tokens):**
+  - **`75%`** of accrued borrow interest (`aUSD`) -> Stability Pool depositors (credited O(1) via `B[epoch][scale]`, Floor-rounded).
+  - **`15%`** -> `ProtocolReserve` (1:1 bad-debt reserve, absorbing rounding dust so `sp + reserve + eco == fee` holds strictly).
+  - **`10%`** -> `EcosystemTreasury` (funds `AstroOracle fee_escrow` and keeper operations).
+- **3-Tier Liquidation Waterfall in `LiquidateBatch`:**
+  1. **Tier 1 — O(1) Stability Pool:** `cdp_engine` transfers collateral (`+5%` / `+4.5%` bonus) to `stability_pool` and calls `OffsetDebt`. The pool updates:
      - `SDelta = floor(floor((coll * 1e18 + LastCollError) / TD) * P / 1e18)`
-     - `loss = ceil(debt * 1e18 / TD)` (**tuyệt đối không refund `LastDebtError`** để bảo đảm `sum(I * P / P_u) <= TD`), `npf = 1e18 - loss`.
-     - **Scale Guard:** Nếu `newP = floor(P * npf / 1e18) < 1e9`, nhân lên `1e9` và tăng `Scale++` (tối đa 2 lần trong một offset), bảo đảm bất biến cứng `1e9 <= P <= 1e18`. Khi cạn `100%` pool (`debt == TD` hoặc `npf == 0`), tăng `Epoch++`, đặt lại `Scale = 0`, `P = 1e18`.
-     - **GNO-H4 Empty-Pool Dust Sweep (`sweepEmptyPool`):** Tách riêng `CurrentEpochDepositors` (dọn sạch dust aUSD gốc ngay khi epoch hiện tại trống) và `ActiveDepositors` (chỉ dọn dust collateral/yield khi mọi depositor ở mọi epoch trước đã rút/claim xong — không bao giờ làm mất phần thưởng chưa claim từ epoch cũ).
-  2. **Lớp 2 — Debt Redistribution (`L_Coll` / `L_Debt`):** Nếu Stability Pool của nhánh cạn, phần nợ và collateral còn dư được phân bổ tỷ lệ O(1) sang các Vault khỏe **trong cùng nhánh** (làm tròn `Floor` cho collateral nhận, `Ceil` cho nợ gánh).
-  3. **Lớp 3 — Protocol Reserve & Branch Shutdown:** Nếu không còn Vault khỏe nào, `ProtocolReserve` bù lỗ; nếu `BranchTCR < SCR` (`115%` / `110%`) hoặc cầu nối `por_v2` mất bảo chứng, bất kỳ ai đều có thể gọi `TriggerBranchShutdown` đóng băng giá và chia lại collateral theo tỷ lệ công bằng qua `RedeemFromShutdownBranch`.
+     - `loss = ceil(debt * 1e18 / TD)` (**never refunds `LastDebtError`** so `sum(I * P / P_u) <= TD`), `npf = 1e18 - loss`.
+     - **Scale Guard:** If `newP = floor(P * npf / 1e18) < 1e9`, multiplies by `1e9` and increments `Scale++` (up to twice per offset), preserving `1e9 <= P <= 1e18`. On `100%` pool depletion (`debt == TD` or `npf == 0`), increments `Epoch++` and resets `Scale = 0`, `P = 1e18`.
+     - **`GNO-H4` Empty-Pool Dust Sweep (`sweepEmptyPool`):** Separates `CurrentEpochDepositors` (sweeping orphaned `aUSD` principal dust when the active epoch empties) from `ActiveDepositors` (sweeping collateral/yield dust only after every prior-epoch depositor has claimed — never forfeiting unclaimed gains from earlier epochs).
+  2. **Tier 2 — Same-Branch Debt Redistribution (`L_Coll` / `L_Debt`):** Any debt/collateral remaining after Stability Pool exhaustion is redistributed O(1) across healthy vaults **in the same branch** (`Floor` collateral credited, `Ceil` debt assigned).
+  3. **Tier 3 — Protocol Reserve & Branch Shutdown:** If no healthy vaults remain, `ProtocolReserve` covers shortfalls; if `BranchTCR < SCR` (`115%` / `110%`) or `por_v2` flags bridge undercollateralization, anyone may invoke `TriggerBranchShutdown` to freeze the price and unlock proportional `RedeemFromShutdownBranch` exits.
 
-### 4.4. Cơ chế Giữ Peg Hai Chiều & 4-Gate Capped PSM (`r/ausd/psm`)
+### 4.4. Two-Way Peg & 4-Gate Capped PSM (`r/ausd/psm`)
 
-- **Khi `aUSD < $1.00` (ví dụ `$0.988`):** Arbitrageur mua `aUSD` và gọi `Redeem()` (phí tối thiểu `0.50%`) hoặc `PSM SwapOutFromAUSD` (phí `0.10%`) để thu lợi ngay và đốt bớt cung; đồng thời chủ Vault nâng lãi suất -> APR Stability Pool tăng -> hút dòng tiền mua `aUSD` nạp SP.
-- **Khi `aUSD > $1.00` (ví dụ `$1.012`):** Người giữ `GNOT`/`wETH` vay thêm `aUSD` bán ra DEX, hoặc người giữ `ibcUSDC` dùng `SwapInToAUSD` (trong hạn mức `<= 25%` cung) khóa trần giá quanh `$1.001`.
-- **4 Cổng an toàn đồng thời của `SwapInToAUSD`:**
+- **When `` `aUSD < $1.00` `` (e.g., `` `$0.988` ``):** Arbitrageurs buy `aUSD` and call `Redeem()` (`0.50%` min fee) or `PSM SwapOutFromAUSD` (`0.10%` fee) to profit immediately while burning supply; meanwhile, borrowers raise interest rates, driving Stability Pool APR higher and pulling DEX demand back to `` `$1.00` ``.
+- **When `` `aUSD > $1.00` `` (e.g., `` `$1.012` ``):** `GNOT`/`wETH` holders mint `aUSD` at `` `$1.00` `` parity and sell on DEXs, or `ibcUSDC` holders execute `SwapInToAUSD` (within `<= 25%` supply cap) pinning the ceiling near `` `$1.001` ``.
+- **4 Simultaneous Safety Gates in `SwapInToAUSD`:**
   1. `!paused && !cfg.PausedIn`
   2. `por_guard.AssertBridgeHealthy(cfg.PoRReserveID)` (`IBCUSDC_BRIDGE >= 100%`)
-  3. `por_guard.CheckPSMCollateralPrice` xác nhận `USDC/USD >= $0.985` (ngược lại panic `ErrStablecoinDepegged` + emit `PSMDepegGuardTripped`) và `!OracleSafeMode`
+  3. `por_guard.CheckPSMCollateralPrice` verifies `` `USDC/USD >= $0.985` `` (else panics `ErrStablecoinDepegged` + emits `PSMDepegGuardTripped`) and `!OracleSafeMode`
   4. `MintedAusd + grossAusd <= min(HardCapAusd, floor(ausd.TotalSupply() * MaxSupplyBps / 10000))`
 
 ---
 
-## 5. Kiến trúc Bảo mật, Mạch ngắt `por_v2` & Nhật ký Audit/Fuzzing
+## 5. Security Architecture, `por_v2` Circuit Breaker & Fuzzing/Audit Log
 
-![Mạch ngắt Proof-of-Reserve por_v2 bảo vệ aUSD trước sự cố Bridge Exploit](./assets/ausd-por-shield.jpg)
+![Proof-of-Reserve por_v2 Circuit Breaker Protecting aUSD Against Bridge Exploits](./assets/ausd-por-shield.jpg)
 
-### 5.1. Luồng Phản ứng Tự động khi Cầu nối `wETH` Bị Khai thác (`92%` Backing)
+### 5.1. Automated Response Flow During a `wETH` Bridge Exploit (`92%` Backing)
 
 ```mermaid
 sequenceDiagram
@@ -232,98 +233,98 @@ sequenceDiagram
     Engine->>Guard: AssertBridgeHealthy("WETH_BRIDGE")
     Guard->>PoR: AssertMintAllowed("WETH_BRIDGE", 0)
     PoR-->>Guard: (false, "undercollateralized_circuit_breaker")
-    Guard-->>Attacker: PANIC ErrBridgeUnhealthy (Chặn tức thì)
+    Guard-->>Attacker: PANIC ErrBridgeUnhealthy (Immediately Blocked)
     User->>Engine: OpenVaultUgnot(...) / AdjustVault("ugnot", ...)
-    Engine-->>User: Thành công 100% (Cô lập nhánh tuyệt đối)
+    Engine-->>User: Succeeds 100% (Absolute Branch Isolation)
     User->>Engine: TriggerBranchShutdown("weth") -> RedeemFromShutdownBranch
-    Engine-->>User: Chia lại wETH theo tỷ lệ công bằng, ugnot không bị ảnh hưởng
+    Engine-->>User: Proportional wETH unwind, ugnot completely unaffected
 ```
 
-> **Quy tắc ngữ nghĩa quan trọng với `por_v2`:** `cdp_engine` và `psm` chỉ tiếp nhận tài sản bridge **đã tồn tại sẵn** trên Gno.land nên không làm tăng nợ lưu hành của cầu nối. Vì vậy `por_guard` **luôn truyền `mintAmountScaled = 0`** vào `por_v2.AssertMintAllowed(reserveID, 0)` để kiểm tra trọn vẹn 5 điều kiện sống còn (đã cấu hình, không pause thủ công, không `AutoPaused`, chứng thực còn hạn `<= MaxAgeSec`, và `BackingRatioBps >= MinBackingBps` + nằm trong `MintCapScaled`).
+> **Critical Semantic Rule for `por_v2`:** Because `cdp_engine` and `psm` only accept bridged tokens **already circulating on Gno.land** without minting new bridge supply, `por_guard` **always passes `mintAmountScaled = 0`** to `por_v2.AssertMintAllowed(reserveID, 0)`, verifying all 5 health gates (`configured`, `!ManualPaused`, `!AutoPaused`, `age <= MaxAgeSec`, and `BackingRatioBps >= MinBackingBps` + cap).
 
-### 5.2. Bảy Bất biến Bảo mật được Kiểm chứng Tự động (`CheckInvariants()`)
+### 5.2. Seven Automatically Verified Protocol Invariants (`CheckInvariants()`)
 
-Hàm `CheckInvariants()` (gọi trực tiếp qua `vm/qeval`, `ausd-solvency` và trong mọi test/filetest) kiểm tra đồng thời:
+`CheckInvariants()` (callable via `vm/qeval`, `ausd-solvency`, and every test/filetest) enforces:
 
-1. **Khớp cung – nợ & bảo chứng:** Tổng cung `ausd.TotalSupply()` phản ánh chính xác tổng nợ CDP (`TotalPrincipalDebt` + `totalGasReserveAusd`), lượng mint PSM (`psm.TotalMintedAusd`), và dự trữ giao thức, không phát sinh `aUSD` vô căn cứ.
-2. **Bảo chứng vật lý Bank & GRC-20:** Số dư `ugnot` thực trên `banker` và số dư GRC-20 thực trên `grc20reg` tại `cdp_engine`, `stability_pool` và `psm` luôn lớn hơn hoặc bằng tổng nghĩa vụ lưu ký + dự trữ phí.
-3. **Cô lập nhánh tuyệt đối:** `stability_pool("ugnot")` không thể bị rút cho `"weth"`; `TriggerBranchShutdown("weth")` không tác động tới `"ugnot"`.
-4. **Bảo toàn Stability Pool O(1):** `1e9 <= P <= 1e18`, `sum(CompoundedDeposit) <= TotalDeposits`, `sum(CollGain) <= TotalCollateralHeld`, `sum(YieldGain) <= TotalYieldReserve`, đồng bộ chính xác `ActiveDepositors` & `CurrentEpochDepositors`.
-5. **Chống thao túng Oracle (`GNO-C4`, `GNO-M8b`, `GNO-L6`):** Bắt buộc `Decimals == 8`, `Price > 0`, chống replay tick cũ, guard độ lệch khi `RoundID == 0`, TWAP chống thao túng và Oracle Safe Mode (chỉ khóa mở rộng nợ, luôn mở `Repay` / `AddCollateral` / `CloseVault`).
-6. **Chống giả mạo `OriginSend` xuyên realm:** Mọi hàm nhận `ugnot` kiểm tra cứng `cur.Previous().IsUserCall()` trước khi đọc `unsafe.OriginSend()`.
-7. **Không có Backdoor Admin:** Không tồn tại bất kỳ hàm nào cho phép `Admin` hay `Guardian` rút tài sản thế chấp của Vault, tài sản của Stability Pool hay tài sản lưu ký trong PSM. `SweepFees` của PSM chỉ rút `accruedFeesAusd`; chuyển giao Admin bắt buộc 2 bước `ProposeAdmin -> AcceptAdmin`.
+1. **Supply-to-Debt Parity:** `ausd.TotalSupply()` reconciles strictly with CDP debt (`TotalPrincipalDebt` + `totalGasReserveAusd`), PSM mints (`psm.TotalMintedAusd`), unclaimed SP yield, and protocol reserves.
+2. **Physical Bank & GRC-20 Custody Solvency:** Actual `banker` `ugnot` and `grc20reg` balances held by `cdp_engine`, `stability_pool`, and `psm` always equal or exceed total user collateral + reserves + fee accruals.
+3. **Absolute Branch Isolation:** `stability_pool("ugnot")` can never cover `"weth"` shortfalls; `TriggerBranchShutdown("weth")` leaves `"ugnot"` untouched.
+4. **O(1) Stability Pool Conservation:** `1e9 <= P <= 1e18`, `sum(CompoundedDeposit) <= TotalDeposits`, `sum(CollGain) <= TotalCollateralHeld`, `sum(YieldGain) <= TotalYieldReserve`, with synchronized `ActiveDepositors` and `CurrentEpochDepositors`.
+5. **Oracle Hardening (`GNO-C4`, `GNO-M8b`, `GNO-L6`):** Hard `Decimals == 8`, `Price > 0`, replay protection, `RoundID == 0` deviation guard, TWAP guard, and Oracle Safe Mode (blocks debt expansion while keeping `Repay` / `AddCollateral` / `CloseVault` open).
+6. **Cross-Realm `OriginSend` Anti-Spoofing:** All native `ugnot` entrypoints enforce `cur.Previous().IsUserCall()` before reading `unsafe.OriginSend()`.
+7. **Zero Admin Backdoors:** Neither `Admin` nor `Guardian` can withdraw vault collateral, Stability Pool deposits, or PSM custody; `SweepFees` withdraws `accruedFeesAusd` only, and admin transfer requires 2-step `ProposeAdmin -> AcceptAdmin`.
 
-### 5.3. Nhật ký Minh bạch 4 Lỗ hổng Thực tế Đã Phát hiện & Vá qua Fuzzing / Audit Nội bộ
+### 5.3. Transparent Log of 4 Real Vulnerabilities Caught & Patched via Internal Fuzzing & Auditing
 
-Trong quá trình kiểm toán chéo và fuzzing liên tục trước khi hoàn thiện MVP, đội ngũ đã tự phát hiện và vá triệt để 4 lỗ hổng thực tế — tất cả đều đã có regression test cố định trong repo:
-
-| Mức độ | Mã / Vị trí | Mô tả lỗ hổng phát hiện | Cách khắc phục & Regression Test |
+| Severity | Issue / Location | Vulnerability Discovered | Fix & Locked Regression Tests |
 | :---: | :--- | :--- | :--- |
-| **CRITICAL** | `#43` `cdp_engine/engine.gno` (`AdjustVault`, `UpdateDelegatedRate`) | Phí đổi lãi suất trong cooldown 7 ngày được cộng vào `v.PrincipalDebt` và **mint `aUSD` thật** (75% vào Stability Pool), nhưng nhánh `expanding` ban đầu chỉ kiểm tra `mintAusd > 0 \|\| withdrawColl > 0`. Kẻ tấn công nạp SP rồi đảo lãi suất `4999 <-> 5000 bps` liên tục có thể đúc `aUSD` không bảo chứng vượt MCR/DebtCap ngay cả khi pause hoặc `por_v2` bị kích hoạt. | Đưa `inCooldownFee` vào `expanding` trong `AdjustVault` (ép buộc đầy đủ `paused`, `MintPaused`, `por_guard`, `oracle_adapter`, `DebtCap`, `MCR`/`CCR`) và cấm `UpdateDelegatedRate` chạy trong cooldown 7 ngày. Kiểm chứng tại `cdp_engine_test.gno` & `por_bridge_guard_filetest.gno`. |
-| **HIGH** | `#14` `p/ausd/math/stability_pool.gno` (`SPOffset`) | Fuzzer Go (`FuzzStabilityPoolConservation`, corpus `76dd7d3b7c583311`) phát hiện hoàn trả `LastDebtError` trong một lần offset cực sâu (`TD - 1`) làm `npf` lớn hơn tỷ lệ thực `(TD-debt)/TD`, khiến tổng quyền nhận collateral sau depletion vượt quá collateral thực có trong pool (`827.31e12 > 826.74e12`). | Loại bỏ hoàn trả `LastDebtError`, luôn dùng `loss = ceil(debt * 1e18 / TD)` đúng công thức gốc spec §2.3.3. Đạt `4.45M+` lượt fuzz `0` vi phạm; cố định tại `TestSPDeepOffsetNoRefundRegression` (Gno) và `TestSPDebtErrorRefundOverDistributes` (Go). |
-| **MED** | `#9` `p/ausd/types/types.gno` (`BranchConfig.Validate`) | Phép cộng `uint64` chưa kiểm tra tràn (`LiqSPBonusBps + LiqKeeperTipBps` và `BpsScale + ...`) cho phép cấu hình thưởng thanh lý cực đại wrap-around về số nhỏ, vượt qua bất biến quản trị `RISK_AND_TOKENOMICS §5`. | Kiểm tra từng trường `<= MaxLiqBonusBps` và cộng qua `fp.AddU64` + hạ `MaxCollateralDecimals` về `24`. Cố định test wrap-around trong `types_test.gno`. |
-| **MED** | `#43` `cdp_engine/operations.gno` (`RedeemFromShutdownBranch`) | Khi `collOut` bị chặn bởi lượng collateral còn lại (`TotalCollateral`), hợp đồng vẫn đốt toàn bộ `ausdAmount` đầu vào thay vì đốt tương ứng phần collateral thực nhận. | Tính lại `ausdToBurn = ceil(collOut * 1e18 / ratio)` (chặn `<= ausdAmount`). Cố định regression test `600 -> 500 aUSD` trong `por_bridge_guard_filetest.gno`. |
+| **CRITICAL** | `#43` `cdp_engine/engine.gno` (`AdjustVault`, `UpdateDelegatedRate`) | In-cooldown rate-change fees were added to `v.PrincipalDebt` and **minted real `aUSD`** (`75%` into Stability Pool), while `expanding` initially only checked `mintAusd > 0 \|\| withdrawColl > 0`. An attacker could toggle rates (`4999 <-> 5000 bps`) repeatedly to mint unbacked `aUSD` beyond `MCR`/`DebtCap` even while paused or PoR-tripped. | Included `inCooldownFee` in `expanding` within `AdjustVault` (enforcing `paused`, `MintPaused`, `por_guard`, `oracle_adapter`, `DebtCap`, `MCR`/`CCR`) and banned `UpdateDelegatedRate` inside the 7-day cooldown. Verified in `cdp_engine_test.gno` & `por_bridge_guard_filetest.gno`. |
+| **HIGH** | `#14` `p/ausd/math/stability_pool.gno` (`SPOffset`) | Go fuzzer (`FuzzStabilityPoolConservation`, corpus `76dd7d3b7c583311`) found that refunding `LastDebtError` during a deep offset (`TD - 1`) made `npf` slightly exceed `(TD - debt)/TD`, letting post-depletion collateral claims exceed pool reserves (`827.31e12 > 826.74e12`). | Removed `LastDebtError` refund; always compute `loss = ceil(debt * 1e18 / TD)` per spec §2.3.3. Passed `4.45M+` fuzz runs (`0` violations); locked in `TestSPDeepOffsetNoRefundRegression` (Gno) and `TestSPDebtErrorRefundOverDistributes` (Go). |
+| **MED** | `#9` `p/ausd/types/types.gno` (`BranchConfig.Validate`) | Unchecked `uint64` additions (`LiqSPBonusBps + LiqKeeperTipBps` and `BpsScale + ...`) could wrap around when configuring extreme bonuses, bypassing `RISK_AND_TOKENOMICS §5` caps. | Bounded each field `<= MaxLiqBonusBps`, switched to `fp.AddU64`, and lowered `MaxCollateralDecimals` to `24`. Locked with wrap-around tests in `types_test.gno`. |
+| **MED** | `#43` `cdp_engine/operations.gno` (`RedeemFromShutdownBranch`) | When `collOut` was clamped by remaining branch `TotalCollateral`, the realm still burned the full input `ausdAmount` instead of the proportional amount redeemed. | Recomputed `ausdToBurn = ceil(collOut * 1e18 / ratio)` (clamped `<= ausdAmount`). Locked with `600 -> 500 aUSD` regression test in `por_bridge_guard_filetest.gno`. |
 
-> Chi tiết đối chiếu đầy đủ mọi lớp bảo mật (`GNO-C1..C5`, `GNO-H1..H6`, `GNO-M1/M8b/L6`, Broadcaster hardening) xem tại [SECURITY_AUDIT_CHECKLIST.md](./SECURITY_AUDIT_CHECKLIST.md).
+> Full security audit reports and invariant mappings: [`SECURITY_AUDIT_CHECKLIST.md`](./SECURITY_AUDIT_CHECKLIST.md) and [`SECURITY_AUDIT_2026-12-12.md`](./SECURITY_AUDIT_2026-12-12.md).
 
 ---
 
-## 6. Kiến trúc Full-Stack Off-Chain Go (`0-dep`), `@ausd/sdk` & Giao diện White-Blue Web dApp
+## 6. Full-Stack Off-Chain Go (`0-dep`), `@ausd/sdk` & White-Blue Web dApp
 
-### 6.1. Hệ thống Dịch vụ Go Off-Chain (`offchain/` — `CGO_ENABLED=0`, 0 Thư viện Ngoài)
+### 6.1. Pure-Go Off-Chain Services (`offchain/` — `CGO_ENABLED=0`, 0 External Modules)
 
-Toàn bộ `offchain/` chỉ dùng **Go standard library (`go list -m all` = 0 third-party dependencies)**, biên dịch ra binary tĩnh đa nền tảng không cần CGO:
+The entire `offchain/` suite depends strictly on the **Go standard library (`0` third-party modules)** and compiles into static binaries without CGO:
 
-- **`pkg/mathfuzz`:** Bản cài đặt toán học đối chiếu từng bit (bit-exact parity) với `gno/p/ausd/{fp,math}` cùng `13` fuzz target (`FuzzMulDivU128x64`, `FuzzStabilityPoolConservation`, `FuzzRedistributionConservation`, `FuzzBaseRateDecay`, `FuzzICRRounding`...).
-- **`pkg/gno` & `pkg/oracle`:** ABCI RPC failover client (`vm/qeval`, `block_results` lọc bỏ TX lỗi), `gnokey` broadcaster tuần tự hóa bằng `sendMu` (timeout `30s`, chống flag injection `-flag=value` + `--`, regex nghiêm ngặt, mật khẩu chỉ qua stdin/`0600` file), và HTTP client `/api/pull` + `/api/por` có giới hạn payload `2 MB` và tự tính lại `BackingRatioBps`.
-- **`cmd/ausd-keeper` (`pkg/keeper`):** Theo dõi phân trang Vault (`ExportVaultsJSON`), tính ICR thực không dùng float, gom các Vault `< MCR` sắp xếp từ ICR thấp nhất gửi `LiquidateBatch(branchID, csvIDs, packedObs)` (mặc định `-dry-run=true`), đồng thời chạy vòng lặp **Auto-Rate Delegate** tự giữ khoảng đệm an toàn trên vùng `15%` nợ dễ bị redeem nhất (tôn trọng cooldown 7 ngày).
-- **`cmd/ausd-indexer` (`pkg/indexer` + `pkg/store`):** Lập chỉ mục `BlockEvents` với bộ lọc allow-list `ev.PkgPath` chống giả mạo sự kiện (`PoRCircuitBreakerTripped`, `PSMDepegGuardTripped`), lưu snapshot nguyên tử (`0600`/`0700`) và mở REST API (`/branches`, `/vaults`, `/rate-curve`, `/sp`, `/psm`, `/por`, `/solvency`, `/events`, `/health`, `/metrics`).
-- **`cmd/ausd-solvency` (`pkg/solvency`):** Kéo bundle chữ ký tươi từ `AstroOracle`, gọi `ExportSolvencyStatelessJSON` + `CheckInvariants()` trên cả 3 realm cốt lõi (`cdp_engine`, `stability_pool`, `psm`), tính `scr_headroom_bps` và digest chuẩn `ASTRO_POR_V1`, xuất cảnh báo Prometheus (`deploy/alerts.yml`).
+- **`pkg/mathfuzz`:** Bit-exact Go parity mirror of `gno/p/ausd/{fp,math}` with `13` fuzz targets (`FuzzMulDivU128x64`, `FuzzStabilityPoolConservation`, `FuzzRedistributionConservation`, `FuzzBaseRateDecay`, `FuzzICRRounding`, etc.).
+- **`pkg/gno` & `pkg/oracle`:** ABCI RPC failover client (`vm/qeval`, filtering failed `DeliverTx` blocks), mutex-serialized `gnokey` broadcaster (`sendMu`, `30s` timeout, `-flag=value` + `--` flag-injection hardening, stdin/`0600` passphrase handling), and `/api/pull` + `/api/por` HTTP clients with `2 MB` caps and client-side `BackingRatioBps` verification.
+- **`cmd/ausd-keeper` (`pkg/keeper`):** Paginated vault watcher (`ExportVaultsJSON`), zero-float ICR evaluator, lowest-ICR `LiquidateBatch(branchID, csvIDs, packedObs)` liquidator (default `-dry-run=true`), and **Auto-Rate Delegate** loop maintaining safe queue positioning above the lowest `15%` redemption band.
+- **`cmd/ausd-indexer` (`pkg/indexer` + `pkg/store`):** Anti-spoof ABCI `BlockEvents` indexer (strict `ev.PkgPath` allowlist for `PoRCircuitBreakerTripped`, `PSMDepegGuardTripped`, etc.), atomic `0600`/`0700` JSON snapshots, and REST API (`/branches`, `/vaults`, `/rate-curve`, `/sp`, `/psm`, `/por`, `/solvency`, `/events`, `/health`, `/metrics`).
+- **`cmd/ausd-solvency` (`pkg/solvency`):** Fetches fresh M-of-N oracle bundles, executes `ExportSolvencyStatelessJSON` + `CheckInvariants()` across `cdp_engine`, `stability_pool`, and `psm`, reports `scr_headroom_bps`, computes `ASTRO_POR_V1` digests, and exports Prometheus alerts (`deploy/alerts.yml`).
 
 ### 6.2. TypeScript SDK (`sdk/ts/` — `@ausd/sdk`, 0 Runtime Dependencies)
 
-- Cấu hình sẵn 3 mạng (`onyx-1`, `gnoland-1`, local `gnodev`) kèm `derivePkgAddress` khớp chuẩn `gnolang.DerivePkgCryptoAddr`.
-- Bộ giải mã `vm/qeval` đầy đủ kiểu cho `cdp_engine`, `stability_pool`, `psm`, `ausd`, `por_guard`, `por_v2`, cùng toán học đối chiếu bit-exact `decayBaseRateBps` và `evaluatePoRHealth`.
-- **Adena 1-Popup Atomic Multi-Message Builders:** Tự động ghép `Approve` + `OpenVaultGRC20` / `AdjustVault` / `CloseVault` / `DepositSP` / `Redeem` / `SwapInToAUSD` / `SwapOutFromAUSD` kèm `packedObs` tươi trong một cửa sổ ký Adena duy nhất.
+- Pre-configured for **Gno.land Mainnet (`gnoland-1`)**, **Onyx Testnet (`onyx-1`)**, and **Local `gnodev`**, with local `derivePkgAddress` matching `gnolang.DerivePkgCryptoAddr`.
+- Strongly typed `vm/qeval` decoders for `cdp_engine`, `stability_pool`, `psm`, `ausd`, `por_guard`, and `por_v2`, plus bigint parity helpers (`decayBaseRateBps`, `evaluatePoRHealth`).
+- **Adena 1-Popup Atomic Multi-Message Builders:** Composes `Approve` + `OpenVaultGRC20` / `AdjustVault` / `CloseVault` / `DepositSP` / `Redeem` / `SwapInToAUSD` / `SwapOutFromAUSD` with fresh `packedObs` in one signing popup.
 
-### 6.3. Giao diện Web dApp Institutional White & Royal Blue (`web/` — React 19 + Vite + Tailwind + Adena)
+### 6.3. Institutional White & Royal Blue Web dApp (`web/` — React 19 + Vite + Tailwind + Adena)
 
-Thiết kế giao diện sáng chuẩn tổ chức (**White & Royal Blue** `#FFFFFF` / `#F4F8FF` / `#0B63F6`), hỗ trợ chuyển đổi tức thì giữa **Interactive Sandbox Demo** (chạy trọn vẹn mọi kịch bản stress-test ngay trên trình duyệt không cần ví), **Onyx-1 Live RPC**, và **Local `gnodev`**, gồm 6 trang chuyên biệt:
+Hosted live at [https://stable.astroteam.site/](https://stable.astroteam.site/) in an institutional **White & Royal Blue** (`#FFFFFF` / `#F4F8FF` / `#0B63F6`) aesthetic, defaulting to **Gno.land Mainnet (`gnoland-1`)** with instant network switching to **Onyx Testnet (`onyx-1`)** and **Local `gnodev`**, full 4-language i18n (**English, Vietnamese, Chinese, Turkish**), and a **4-step illustrated User Guide** across 6 dedicated pages:
 
-1. **Overview (Homepage):** Giới thiệu kiến trúc 5 lớp, 4 KPI sống động, 4 trụ cột đột phá, và lối tắt hành động.
-2. **Vaults (Borrow `aUSD`):** Quản lý nhánh `GNOT` & `wETH`, thanh **Redemption Risk Bar** hiển thị % nợ đứng trước bạn theo thời gian thực, bật/tắt **Auto-Rate Delegate**, xem trước manifest 1-popup Adena.
-3. **Stability Pool (Earn):** Theo dõi APR thực (`75%` borrow interest + chiết khấu thanh lý), nạp/rút `aUSD`, claim collateral và `Compound Yield`.
-4. **Redeem & Capped PSM:** So sánh trực tiếp chi phí thoát peg (`Redeem` vs `PSM SwapOut`) và hiển thị 4 đèn trạng thái cổng an toàn PSM (`PoR >= 100%`, `USDC >= $0.985`, `<= 25% Supply`, `Hard Cap`).
-5. **PoR & Solvency Monitor:** Giám sát trực tiếp `WETH_BRIDGE` & `IBCUSDC_BRIDGE`, trạng thái `CheckInvariants()`, trình giả lập tương tác **Bridge Exploit (`92%`)** & **USDC Depeg (`$0.95`)**, và nút **"Use aUSD on AstroPerp"**.
-6. **Platform Docs:** Tài liệu tương tác tích hợp ngay trong dApp với 4 sơ đồ minh họa và toàn bộ thông số giao thức.
+1. **Overview (Homepage):** Protocol vision, live Mainnet/Onyx KPIs, 4 security/economic pillars, and 4-step illustrated quick-start guide.
+2. **Vaults (Borrow `aUSD` / `aUSDb`):** Collateral management (`GNOT`, plus `wETH` on Onyx/Phase 2), interactive **Redemption Risk Bar** showing live % of branch debt ahead in queue, **Auto-Rate Delegate** controls, and 1-popup Adena manifest preview.
+3. **Stability Pool (Earn):** Real-yield APR metrics (`75%` borrow interest + liquidation discounts), `Deposit` / `Withdraw`, `Claim Gains`, and `Compound Yield`.
+4. **Redeem & Capped PSM:** Side-by-side peg-arbitrage comparison (`Redeem` vs `PSM SwapOut`) and 4-gate safety indicators (`PoR >= 100%`, `` `USDC >= $0.985` ``, `<= 25% Supply`, `Hard Cap`).
+5. **PoR & Solvency Monitor:** Live `por_v2` health telemetry, per-realm `CheckInvariants()` verification matrix, collateral composition, and ecosystem link to **AstroPerp**.
+6. **Platform Docs:** Embedded protocol whitepaper reference, network realm explorer links, and parameter specifications.
 
 ---
 
-## 7. Bảng So sánh Đối chiếu & Lộ trình Mainnet `gnoland-1`
+## 7. Competitive Comparison & Mainnet Roadmap (`gnoland-1`)
 
-### 7.1. So sánh Đối chiếu Kiến trúc
+### 7.1. Architectural Comparison
 
-| Tiêu chí | **aUSD (Gno.land)** | MakerDAO / Sky (DAI/USDS) | Liquity V1 (LUSD) | Liquity V2 (BOLD) | L1-Only CDP đơn giản |
+| Feature / Dimension | **aUSD (Gno.land)** | MakerDAO / Sky (DAI/USDS) | Liquity V1 (LUSD) | Liquity V2 (BOLD) | Naive L1-Only CDP |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **Cô lập rủi ro theo từng nhánh tài sản** | Có (`ugnot`, `wETH`, `wATOM`, LP NFT) | Không (dùng chung bảng cân đối) | Chỉ 1 tài sản (ETH) | Có | Chỉ 1 tài sản L1 |
-| **Mạch ngắt PoR cầu nối tự động on-chain** | **Có (`por_v2` `AssertMintAllowed(id, 0)`)** | Không (chờ governance biểu quyết) | Không dùng bridge | Không có PoR cầu nối | Không |
-| **PSM có trần động + Depeg Guard** | **Có (`<= 25%`, chặn `< $0.985`, SwapOut luôn mở)** | Từng vượt `> 50%` USDC (ảnh hưởng SVB 2023) | Không có PSM | Không có PSM | Không |
-| **Lãi suất thị trường + Ủy quyền không lưu ký** | **Có (User-set + `Auto-Rate Delegate`)** | Governance đặt thủ công | Phí cố định `0%` (khó giữ peg dài hạn) | User-set + Delegate | Cố định / Admin đặt |
-| **Chống lỗi triệt tiêu độ chính xác SP (`02/2025`)** | **192-bit `P/S/B/Epoch/Scale` no-refund (`4.45M+` fuzz)** | Không dùng SP | Có `Scale`/`Epoch` (V1) | Từng gặp lỗi ở nhánh phụ 02/2025 | Dễ tràn/kẹt dust |
-| **Xác định 100% trên GnoVM (0 float, 0 C-dep)** | **Có (100% integer + pure Go stdlib)** | EVM | EVM | EVM | Tùy triển khai |
+| **Isolated Per-Asset Collateral Branches** | Yes (`ugnot`, `wETH`, `wATOM`, LP NFT) | No (shared balance sheet) | Single asset (`ETH` only) | Yes | Single L1 asset |
+| **Autonomous On-Chain Bridge PoR Breaker** | **Yes (`por_v2` `AssertMintAllowed(id, 0)`)** | No (manual governance vote) | No bridged collateral | No bridge PoR | No |
+| **Dynamic Capped PSM + Depeg Guard** | **Yes (`<= 25%`, blocks `< $0.985`, open SwapOut)** | Exceeded `> 50%` USDC (SVB 2023 impact) | No PSM | No PSM | No |
+| **Market-Driven Rates + Non-Custodial Delegate** | **Yes (User-set + `Auto-Rate Delegate`)** | Manual governance rates | Fixed `0%` fee (hard to hold peg) | User-set + Delegate | Fixed / Admin-set |
+| **Feb 2025 SP Precision-Loss Fix** | **192-bit `P/S/B/Epoch/Scale` no-refund (`4.45M+` fuzz)** | N/A | `Scale`/`Epoch` (V1) | Affected on secondary fork | Prone to dust lock |
+| **100% Deterministic GnoVM (0 float, 0 C-deps)** | **Yes (100% integer + pure Go stdlib)** | EVM | EVM | EVM | Varies |
 
-### 7.2. Lộ trình Triển khai Mainnet `gnoland-1`
+### 7.2. Phased Delivery & Mainnet Roadmap (`gnoland-1`)
 
-- **Giai đoạn 1 — Hackathon MVP & Onyx Testnet (`onyx-1`):** Hoàn thành 100% codebase & kiểm thử 4 tầng; thực thi Step 0 (`scripts/deploy-por-v2-onyx.ps1`) và deploy tuần tự L1–L4 (`scripts/deploy-onyx.ps1 -Bootstrap`) lên `onyx-1` dưới namespace `g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x`, chạy live `ausd-keeper` & `ausd-solvency`.
-- **Giai đoạn 2 — Phase 2 Expansion (Tháng 1–2 sau Hackathon):** Kích hoạt nhánh **GnoSwap CLMM LP NFT Self-Repaying** qua `CollateralPositionAdapter` & `HarvestAndRepay`, nâng cấp `oracle_adapter` hỗ trợ `oracle_v3` Merkle batch proofs (giảm `34.4x` gas cho batch liquidation), và mở rộng marketplace chiến lược `Auto-Rate Delegate`.
-- **Giai đoạn 3 — Mainnet `gnoland-1` & Interchain (Tháng 3–6):** Kiểm toán bảo mật độc lập toàn bộ `p/ausd/*` & `r/ausd/*`, triển khai chính thức dưới namespace `nym-astro000`, kết nối tài sản cầu nối chính thống Union ZK-IBC (`wETH`, `wATOM`, `ibcUSDC`), chuyển giao quyền Admin sang GovDAO / Multisig qua `ProposeAdmin -> AcceptAdmin`, và tích hợp `aUSD` làm tài sản ký quỹ chuẩn trên `AstroPerp v3`.
+- **Stage 1 — Hackathon MVP, Security Hardening & Live Onyx / Mainnet Beta (Completed):** Completed 4-stack implementation & verification (`11/11` Gno packages, `7/7` Go packages + `13` fuzz targets, `36/36` SDK tests), deployed `ausd_v3` on `onyx-1`, and deployed & bootstrapped **Gno.land Mainnet Beta (`gnoland-1` / `nym-astro000/astrousd_beta/*`, `aUSDb`)** live at [https://stable.astroteam.site/](https://stable.astroteam.site/).
+- **Stage 2 — Phase 2 Expansion (Months 1–2):** Activate **Self-Repaying GnoSwap CLMM LP NFT** vaults via `CollateralPositionAdapter` & `HarvestAndRepay`, upgrade `oracle_adapter` to `oracle_v3` Merkle batch proofs (`34.4x` gas reduction for batch liquidations), and expand the `Auto-Rate Delegate` strategy marketplace.
+- **Stage 3 — Full Mainnet Production & Interchain (Months 3–6):** Independent external security audit across `p/ausd/*` and `r/ausd/*`, connect canonical **Union ZK-IBC** bridged collateral (`wETH`, `wATOM`, `ibcUSDC`) gated by `por_v2`, transfer admin authority via `ProposeAdmin -> AcceptAdmin` to `GovDAO` / Multisig, raise steady-state debt minimums, and integrate `aUSD` directly as native margin collateral in `AstroPerp v3`.
 
 ---
 
-### Tài liệu Kỹ thuật Liên quan
+### Related Technical Documentation
 
-- [Đặc tả Kỹ thuật Chi tiết (`TECHNICAL_SPEC.md`)](./TECHNICAL_SPEC.md)
-- [Mô hình Rủi ro & Tokenomics (`RISK_AND_TOKENOMICS.md`)](./RISK_AND_TOKENOMICS.md)
-- [Kế hoạch Triển khai MVP & Onyx Step 0 (`MVP_IMPLEMENTATION_PLAN.md`)](./MVP_IMPLEMENTATION_PLAN.md)
-- [Bảng Kiểm toán Bảo mật (`SECURITY_AUDIT_CHECKLIST.md`)](./SECURITY_AUDIT_CHECKLIST.md)
-- [Hồ sơ Nộp giải DoraHacks (`DORAHACKS_SUBMISSION.md`)](./DORAHACKS_SUBMISSION.md)
+- [Technical Specification (`TECHNICAL_SPEC.md`)](./TECHNICAL_SPEC.md)
+- [Risk Model & Tokenomics (`RISK_AND_TOKENOMICS.md`)](./RISK_AND_TOKENOMICS.md)
+- [Mainnet Deployment Record (`MAINNET_DEPLOYMENT.md`)](./MAINNET_DEPLOYMENT.md)
+- [Onyx Testnet Deployment Record (`ONYX_DEPLOYMENT.md`)](./ONYX_DEPLOYMENT.md)
+- [MVP Implementation Plan (`MVP_IMPLEMENTATION_PLAN.md`)](./MVP_IMPLEMENTATION_PLAN.md)
+- [Security Audit Checklist (`SECURITY_AUDIT_CHECKLIST.md`)](./SECURITY_AUDIT_CHECKLIST.md)
+- [DoraHacks BUIDL Submission (`DORAHACKS_SUBMISSION.md`)](./DORAHACKS_SUBMISSION.md)

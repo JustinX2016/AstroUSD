@@ -1,82 +1,85 @@
-# Triển khai aUSD trên Gno.land Onyx Testnet (`onyx-1`)
+# aUSD Deployment on Gno.land Onyx Testnet (`onyx-1`)
 
-Tài liệu này ghi nhận toàn bộ 12 package & realm đã được đẩy lên mạng **Gno.land Onyx Testnet (`onyx-1`)** dưới namespace `g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x`, bao gồm **Step 0 (`por_v2`)** và toàn bộ **11 package/realm aUSD (Levels 1–4)**.
+This document records the **aUSD** deployment on **Gno.land Onyx Testnet (`onyx-1`)** under namespace `g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x`, covering the current live **`ausd_v3` (`11/11` `ACTIVE` packages and realms)** as well as the upstream `AstroOracle` realms (`oracle_v2` & `por_v2`).
+
+> For the production **Gno.land Mainnet (`gnoland-1`)** Beta deployment (`nym-astro000/astrousd_beta/*`), see [`MAINNET_DEPLOYMENT.md`](./MAINNET_DEPLOYMENT.md).
 
 ---
 
-## 1. Thông tin Mạng & Trạng thái Kích hoạt (`inert`)
+## 1. Network & Runtime Summary (`ausd_v3` — Active)
 
-| Thông số | Giá trị xác thực |
+| Parameter | Verified Value |
 | :--- | :--- |
 | **Chain ID** | `onyx-1` |
-| **Chính sách nộp code (`vm:p:code_submission_policy`)** | `inert` *(đã ghi nhận on-chain; chờ bot kích hoạt `m_enable_pkg` `g1yaee4f2qt8yyzse54wq7r897ndupnvxcyl6adz` xử lý hàng đợi)* |
-| **RPC Broadcast đã xác thực** | `https://gnoland-testnet-rpc.itrocket.net` *(RPC dự phòng; `https://rpc.onyx.testnets.gno.land:443` và `https://gno.rpc.testnet.cumulo.me:443` làm fallback)* |
-| **GnoWeb Explorer** | `https://onyx.testnets.gno.land` |
-| **Ví Deployer & Admin khởi tạo** | `g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x` *(Số dư còn lại sau deploy: `541,779,023 ugnot` = `541.78 GNOT`)* |
-| **Manifest Web Runtime** | [web/public/deployment-onyx.json](../web/public/deployment-onyx.json) |
-| **AstroOracle `oracle_v2` Live** | `gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/astrooracle/oracle_v2` ([GnoWeb](https://onyx.testnets.gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/astrooracle/oracle_v2)) |
+| **Submission Policy & Status** | `ausd_v3` `ACTIVE` (Deployed `2026-12-14T08:20:20Z`, heights `1850327–1850427`) |
+| **Verified RPC Endpoint** | `https://gnoland-testnet-rpc.itrocket.net:443` *(proxied at `https://stable.astroteam.site/api/onyx-rpc`)* |
+| **GnoWeb Explorer** | [https://onyx.testnets.gno.land](https://onyx.testnets.gno.land) |
+| **Deployer & Admin Namespace** | `g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x` (`prefix: ausd_v3`) |
+| **Web Runtime Manifest** | [web/public/deployment-onyx.json](../web/public/deployment-onyx.json) |
+| **Upstream `oracle_v2`** | [`gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/astrooracle/oracle_v2`](https://onyx.testnets.gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/astrooracle/oracle_v2) |
+| **Upstream `por_v2`** | [`gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/astrooracle/por_v2`](https://onyx.testnets.gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/astrooracle/por_v2) |
 
 ---
 
-## 2. Danh sách 12 Package & Realm đã nộp On-Chain (`onyx-1`)
+## 2. Active `ausd_v3` Stack (`11/11` Modules, DAG Levels 1–4)
 
-### Pre-Flight Step 0 (`AstroOracle PoR v2`)
+`ausd_v3` includes all P0/P1 audit & economic hardening patches plus `mock_weth` (`wETH`) and `mock_ibcusdc` (`ibcUSDC`) testnet faucets for testing isolated bridged collateral branches, `por_v2` circuit-breaker isolation, and the 4-Gate Capped PSM.
 
-| Thành phần | Đường dẫn On-Chain | Block Height | TX Hash | Gas Used | Trạng thái |
-| :--- | :--- | :---: | :--- | :---: | :---: |
-| `por_v2` | `gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/astrooracle/por_v2` | `1818878` | `fDybbTjAFa3+PJcb3nGXwfxIHdkdXp6bhsQVMPRhiG8=` | `24,486,705` | `INERT` *(chờ `m_enable_pkg`)* |
+| Level | Module | On-Chain Path & GnoWeb URL | Height | Gas Used | TX Hash | Status |
+| :---: | :--- | :--- | :---: | :---: | :--- | :---: |
+| **L1** | `fp` | [`gno.land/p/.../ausd_v3/fp`](https://onyx.testnets.gno.land/p/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v3/fp) | `1850327` | `16,927,717` | `6WWL0tJFG8UCooUTa062ligpPK4WhbGuUm7Kf1YlL1M=` | `ACTIVE` |
+| **L1** | `types` | [`gno.land/p/.../ausd_v3/types`](https://onyx.testnets.gno.land/p/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v3/types) | `1850336` | `26,884,813` | `QFAIZPFM4MItJlOmB5YSuBWuTU7cqQW1Ide+jZXfzCc=` | `ACTIVE` |
+| **L1** | `math` | [`gno.land/p/.../ausd_v3/math`](https://onyx.testnets.gno.land/p/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v3/math) | `1850345` | `37,154,431` | `Fz0LY3/RSLRxG3oEqHYHiiSVue7wdJ7VULdaPkPl2Wk=` | `ACTIVE` |
+| **L2** | `ausd` | [`gno.land/r/.../ausd_v3/ausd`](https://onyx.testnets.gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v3/ausd) | `1850356` | `19,467,832` | `zpV7znUy2Bs5pzzy8akWrhvtf3xmcStAs4ugNdBm7Eo=` | `ACTIVE` |
+| **L2** | `oracle_adapter` | [`gno.land/r/.../ausd_v3/oracle_adapter`](https://onyx.testnets.gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v3/oracle_adapter) | `1850364` | `28,959,201` | `oGrVyjOE21tABvJ/2CCTn+IfoJLqy9SrYOpI1ik/Lg4=` | `ACTIVE` |
+| **L2** | `por_guard` | [`gno.land/r/.../ausd_v3/por_guard`](https://onyx.testnets.gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v3/por_guard) | `1850374` | `13,312,989` | `JCwVytyy42JBS+4beiSR7J8/Alttj25HAaHuFvHbJcA=` | `ACTIVE` |
+| **L2** | `mock_weth` | [`gno.land/r/.../ausd_v3/mock_bridged/mock_weth`](https://onyx.testnets.gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v3/mock_bridged/mock_weth) | `1850385` | `9,075,085` | `FBqqugc1C4+mOwiqlOqicT2X/E8gPbFLNgnvAdOUI94=` | `ACTIVE` |
+| **L2** | `mock_ibcusdc` | [`gno.land/r/.../ausd_v3/mock_bridged/mock_ibcusdc`](https://onyx.testnets.gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v3/mock_bridged/mock_ibcusdc) | `1850396` | `9,044,680` | `rObDswmuArAYbvmnDdfthlwqtlJlYAwdNDP2a/e5XdQ=` | `ACTIVE` |
+| **L3** | `stability_pool` | [`gno.land/r/.../ausd_v3/stability_pool`](https://onyx.testnets.gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v3/stability_pool) | `1850407` | `51,788,319` | `KbdBGDTm56ncevCKDm8LD7AwXHQtCsbWgD57VoucMS4=` | `ACTIVE` |
+| **L4** | `cdp_engine` | [`gno.land/r/.../ausd_v3/cdp_engine`](https://onyx.testnets.gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v3/cdp_engine) | `1850416` | `122,930,718` | `A90x2+dARAq0oswOhnK+TRniuuHklKC6cv0Qo8tigys=` | `ACTIVE` |
+| **L4** | `psm` | [`gno.land/r/.../ausd_v3/psm`](https://onyx.testnets.gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v3/psm) | `1850427` | `39,034,029` | `8SpuIt1rs7NtKuttGbFzQdK2yP1cgvPAsP2HuYuh/gc=` | `ACTIVE` |
 
-### Core aUSD Stack (DAG Levels 1–4)
-
-| Level | Thành phần | Đường dẫn On-Chain | Block Height | TX Hash | Gas Used | Trạng thái |
-| :---: | :--- | :--- | :---: | :--- | :---: | :---: |
-| **L1** | `fp` | `gno.land/p/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd/fp` | `1819056` | `/iVbwiKUjpu0yazNe5UQeGPC7NmLgyLLuCi8YdtNcig=` | `15,969,876` | `INERT` |
-| **L1** | `types` | `gno.land/p/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd/types` | `1819062` | `FoZb0kNxcgF++Pd0bzUIEH/ybA0Ff9mhK4n+vyR/sB4=` | `24,321,783` | `INERT` |
-| **L1** | `math` | `gno.land/p/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd/math` | `1819068` | `Es+jmFf0VlxbSFBuV52gX6m1GtWR6fQH1tVEGsXaKFA=` | `34,152,113` | `INERT` |
-| **L2** | `ausd` | [`r/.../ausd/ausd`](https://onyx.testnets.gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd/ausd) | `1819075` | `JJ88IVvcXxK1Xb3BdzW3MTmJOVPi7K7udXmvQ9iUbuA=` | `14,373,788` | `INERT` |
-| **L2** | `oracle_adapter` | [`r/.../ausd/oracle_adapter`](https://onyx.testnets.gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd/oracle_adapter) | `1819082` | `LG5BsYLChB+oAmP+LoAz4UP8WDVv4zl//WyAAYqJ8Pk=` | `28,943,786` | `INERT` |
-| **L2** | `por_guard` | [`r/.../ausd/por_guard`](https://onyx.testnets.gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd/por_guard) | `1819088` | `0QHWuauypJ3ldVxXJtKADeh5uIxT6h2hqny0SUk9xHE=` | `8,600,768` | `INERT` |
-| **L2** | `mock_weth` | [`r/.../ausd/mock_bridged/mock_weth`](https://onyx.testnets.gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd/mock_bridged/mock_weth) | `1819095` | `ql+yBxiujkaelrpFEzCLqmQBV8e9NiAlSPO+RxR+HGE=` | `9,067,332` | `INERT` |
-| **L2** | `mock_ibcusdc` | [`r/.../ausd/mock_bridged/mock_ibcusdc`](https://onyx.testnets.gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd/mock_bridged/mock_ibcusdc) | `1819101` | `I4siRi5YVSDxMfDrM186uzWKcFPg21mF6sVL1vMQmnA=` | `9,036,927` | `INERT` |
-| **L3** | `stability_pool` | [`r/.../ausd/stability_pool`](https://onyx.testnets.gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd/stability_pool) | `1819108` | `XdVEvwmfjz57s253yGQHi0gN2lo2wwlPi2gJ56lnZo8=` | `47,814,204` | `INERT` |
-| **L4** | `cdp_engine` | [`r/.../ausd/cdp_engine`](https://onyx.testnets.gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd/cdp_engine) | `1819125` | `EvpKSGmqOFaC+seRVRQWJ2o7oua9/PHjXI9Qxc5NhEE=` | `101,289,318` | `INERT` |
-| **L4** | `psm` | [`r/.../ausd/psm`](https://onyx.testnets.gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd/psm) | `1819127` | `NDc8kkqQH9eOTz8FvkByfD3MMtURuIjLOaqX7/DtgEQ=` | `32,454,844` | `INERT` |
+*(Historical note: Initial unpatched prototype submissions under prefixes `ausd/*` at blocks `1819056–1819127` and `ausd_v2/*` at blocks `1826335–1826401` were superseded by the fully active `ausd_v3/*` stack above.)*
 
 ---
 
-## 3. Địa chỉ Derived Realm (`DerivePkgCryptoAddr`)
+## 3. Derived Realm Addresses & GRC-20 Registry Keys (`ausd_v3`)
 
-| Realm | Địa chỉ (`g1...`) |
+| Realm / Token | Derived Address (`g1...`) or GRC-20 Registry Key |
 | :--- | :--- |
-| `ausd` | `g15r9tz25a8tz782s04rxm9453n6zenndqtvh6ne` |
-| `stability_pool` | `g18nd3vqsw73npdv52c3zduq4vem2vvja5xdw47g` |
-| `cdp_engine` | `g1ss2htvgjgqk9mlutfah386nrmjra8u8898834s` |
-| `psm` | `g1fdcsqmp5stj9eyssjwf0gk9gadq7nk2ehme60q` |
-
-*(Khóa `grc20reg` cho `ausd`, `mock_weth`, `mock_ibcusdc` sẽ được điền tự động khi `r/ausd/ausd` và các mock token được `m_enable_pkg` kích hoạt chạy `init()`.)*
+| `ausd` (`r/ausd_v3/ausd`) | `g1npghw4axhrea26k3m4k93g832lfv5yl67rcdcw` |
+| `stability_pool` | `g1m7ws8snp7d9nn298efq49m8spps76ejvgt8j83` |
+| `cdp_engine` | `g12kaf8930rre8hgt2fzcl46ke7hju6qsvfuujml` |
+| `psm` | `g16tmv8u8xv5mtdt5g8a875g224597pjdtrqhyuk` |
+| `aUSD` Registry Key | `gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v3/ausd.aUSD` |
+| `wETH` Registry Key | `gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v3/mock_bridged/mock_weth.wETH` |
+| `ibcUSDC` Registry Key | `gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v3/mock_bridged/mock_ibcusdc.ibcUSDC` |
 
 ---
 
-## 4. Lệnh Bootstrap & Kiểm thử Hậu Kích hoạt (Chạy ngay khi Onyx Bot `m_enable_pkg` hoàn tất)
+## 4. Verification & Reproducible Bootstrap Commands (`onyx-1`)
 
-Kiểm tra xem Onyx đã kích hoạt gói hay chưa:
+Check active status on-chain via `vm/qfile` and `CheckInvariants()`:
+
 ```powershell
-gnokey query -remote="https://gnoland-testnet-rpc.itrocket.net" -data="gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd/cdp_engine/gnomod.toml" vm/qfile
+gnokey query -remote="https://gnoland-testnet-rpc.itrocket.net:443" -data="gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v3/cdp_engine/gnomod.toml" vm/qfile
+gnokey query -remote="https://gnoland-testnet-rpc.itrocket.net:443" -data="gno.land/r/g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x/ausd_v3/cdp_engine.CheckInvariants()" vm/qeval
 ```
 
-Khi `vm/qfile` trả về `module = ...`, chạy tuần tự 2 lệnh sau (đã idempotent — tự bỏ qua `addpkg` cho các package đã active và chỉ chạy phần cấu hình):
+Re-run idempotent PoR configuration or protocol bootstrap using `scripts/deploy-por-v2-onyx.ps1` and `scripts/deploy-onyx.ps1`:
 
 ```powershell
-# 1. Cấu hình WETH_BRIDGE và IBCUSDC_BRIDGE trên por_v2
+# 1. Configure WETH_BRIDGE and IBCUSDC_BRIDGE reserve feeds on por_v2
 powershell -ExecutionPolicy Bypass -File .\scripts\deploy-por-v2-onyx.ps1 `
-  -Remote "https://gnoland-testnet-rpc.itrocket.net" `
+  -Remote "https://gnoland-testnet-rpc.itrocket.net:443" `
   -HomeDir "<your-gnokey-home>" `
   -KeyName "<your-key>"
 
-# 2. Bootstrap minters, Stability Pools ("ugnot", "weth"), oracle_adapter feeds, cdp_engine branches, PSM "ibcUSDC", và verify CheckInvariants()
+# 2. Idempotently deploy/bootstrap minters, Stability Pools ("ugnot", "weth"), oracle_adapter feeds, cdp_engine branches, PSM "ibcUSDC", and verify CheckInvariants()
 powershell -ExecutionPolicy Bypass -File .\scripts\deploy-onyx.ps1 `
-  -Remote "https://gnoland-testnet-rpc.itrocket.net" `
+  -Remote "https://gnoland-testnet-rpc.itrocket.net:443" `
   -HomeDir "<your-gnokey-home>" `
   -KeyName "<your-key>" `
+  -PackagePrefix "ausd_v3" `
   -Bootstrap
 ```
