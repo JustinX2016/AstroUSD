@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import { useApp } from "../lib/store";
 import { useI18n } from "../lib/i18n";
-import { compact, pct } from "../lib/format";
+import { compact, fmtUsd8, pct } from "../lib/format";
 import { MetricCard, Segmented } from "../components/ui";
 import { UserGuide } from "../components/UserGuide";
 
@@ -39,7 +39,7 @@ export function OverviewPage({ onNavigate }: { onNavigate: (tab: AppTab) => void
   const gnot = view.branches.find((b) => b.preset.branchId === "ugnot");
   const wethPor = view.por.find((r) => r.reserveId === "WETH_BRIDGE");
   const invOk = view.invariants.filter((i) => i.ok).length;
-  const gnotPrice = view.prices["GNOT/USD"] ?? 0n;
+  const gnotPrice = gnot && gnot.priceUsd8 > 0n ? gnot.priceUsd8 : view.prices["GNOT/USD"] ?? 0n;
   const ausdSym = net.realms.ausd.includes("astrousd_beta") ? "aUSDb" : "aUSD";
   const isTestnet = Boolean(net.faucetUrl || net.realms.mockWeth || net.realms.mockIbcUsdc);
 
@@ -132,7 +132,7 @@ export function OverviewPage({ onNavigate }: { onNavigate: (tab: AppTab) => void
               tone="blue"
               icon={<Activity size={15} />}
               label={o.hero.kpiGnotPrice}
-              value={gnotPrice > 0n ? `$${(Number(gnotPrice) / 1e8).toFixed(4)}` : "—"}
+              value={gnotPrice > 0n ? fmtUsd8(gnotPrice, 4) : "—"}
               sub={view.pricesLive ? o.hero.kpiLiveFeed : o.hero.kpiOracleFeed}
             />
             <MetricCard

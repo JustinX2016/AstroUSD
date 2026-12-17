@@ -218,16 +218,20 @@ export async function loadLiveView(client: AUSDClient, caller: string | null): P
               caller ? settle(client.getSPPosition(preset.branchId, caller)) : Promise.resolve(undefined),
             ])
           : [undefined, undefined, undefined];
-        const price = ov?.priceUsd8 && ov.priceUsd8 > 0n ? ov.priceUsd8 : view.prices[preset.oracleFeedId] ?? 0n;
+        const livePrice = view.prices[preset.oracleFeedId] ?? 0n;
+        const price =
+          ov?.shutdown && ov.priceUsd8 > 0n
+            ? ov.priceUsd8
+            : livePrice > 0n
+              ? livePrice
+              : ov?.priceUsd8 ?? 0n;
         const debt = ov?.totalDebtAusd ?? 0n;
         const deposits = pool?.totalDeposits ?? 0n;
         const apr = stabilityPoolAprBps({ branchDebtAusd: debt, avgRateBps: ov?.avgRateBps ?? 0, depositsAusd: deposits });
         const tcr =
-          ov?.tcrBps && ov.tcrBps > 0n
-            ? ov.tcrBps
-            : debt > 0n && price > 0n
-              ? icrBps(collValueUsd8(ov?.totalCollateral ?? 0n, price, preset.collateralDecimals), debt)
-              : 0n;
+          debt > 0n && price > 0n
+            ? icrBps(collValueUsd8(ov?.totalCollateral ?? 0n, price, preset.collateralDecimals), debt)
+            : ov?.tcrBps ?? 0n;
         return {
           preset,
           registered,

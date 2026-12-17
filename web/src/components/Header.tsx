@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, FlaskConical, Globe, Languages, Laptop, LogOut, RefreshCw, ShieldCheck, Wallet } from "lucide-react";
 import { MODES, useApp, type Mode } from "../lib/store";
 import { LOCALES, useI18n } from "../lib/i18n";
-import { shortAddr, compact } from "../lib/format";
+import { shortAddr, compact, fmtUsd8 } from "../lib/format";
 import { Badge, cx } from "./ui";
 
 const MODE_ICON: Record<Mode, typeof Globe> = { mainnet: ShieldCheck, onyx: FlaskConical, local: Laptop };
@@ -42,9 +42,11 @@ export function Header({ onLogoClick }: { onLogoClick?: () => void }) {
     local: { label: t.common.networkLocalLabel, sub: t.common.networkLocalSub },
   };
   const Icon = MODE_ICON[mode];
-  const gnotPrice = view.prices["GNOT/USD"] ?? 0n;
-  const wethActive = view.branches.some((b) => b.registered && b.preset.branchId === "weth");
-  const ethPrice = view.prices["ETH/USD"] ?? 0n;
+  const gnotBranch = view.branches.find((b) => b.preset.branchId === "ugnot");
+  const gnotPrice = gnotBranch && gnotBranch.priceUsd8 > 0n ? gnotBranch.priceUsd8 : view.prices["GNOT/USD"] ?? 0n;
+  const wethBranch = view.branches.find((b) => b.registered && b.preset.branchId === "weth");
+  const wethActive = Boolean(wethBranch);
+  const ethPrice = wethBranch && wethBranch.priceUsd8 > 0n ? wethBranch.priceUsd8 : view.prices["ETH/USD"] ?? 0n;
   const ausdSym = net.realms.ausd.includes("astrousd_beta") ? "aUSDb" : "aUSD";
 
   return (
@@ -75,14 +77,14 @@ export function Header({ onLogoClick }: { onLogoClick?: () => void }) {
             {gnotPrice > 0n && <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />}
             <span className="label !text-[10px] text-[#1D4ED8]">GNOT</span>
             <span className="num text-sm font-bold text-[#0B63F6]">
-              {gnotPrice > 0n ? `$${(Number(gnotPrice) / 1e8).toFixed(4)}` : "—"}
+              {gnotPrice > 0n ? fmtUsd8(gnotPrice, 4) : "—"}
             </span>
           </div>
           {wethActive && (
             <div className="flex items-center gap-2 rounded-xl border border-slate-200/90 bg-[#F8FAFC] px-3 py-1.5">
               <span className="label !text-[10px]">ETH</span>
               <span className="num text-sm font-bold text-slate-900">
-                {ethPrice > 0n ? `$${(Number(ethPrice) / 1e8).toLocaleString()}` : "—"}
+                {ethPrice > 0n ? fmtUsd8(ethPrice, 0) : "—"}
               </span>
             </div>
           )}
