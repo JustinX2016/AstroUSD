@@ -50,21 +50,21 @@ const RISK_VALUES: [string, string, string][] = [
 
 const SDK_SNIPPET = `import { AUSDClient, executeManifest, parseUnits } from "@ausd/sdk";
 
-const client = AUSDClient.forOnyx();
+const client = AUSDClient.forMainnet();
 
 // 1-Popup Atomic Flow: fetch fresh M-of-N AstroOracle bundle + OpenVaultUgnot
 const manifest = await client.withFreshPrice("GNOT/USD", (packedObs) =>
   client.buildOpenVaultUgnot({
     caller: userAddress,
     collateralUgnot: parseUnits("2000", 6), // 2,000 GNOT
-    mintAusd: parseUnits("1000", 6),        // 1,000 aUSD
+    mintAusd: parseUnits("30", 6),          // 30 aUSDb
     annualRateBps: 450,                     // 4.50% APR
     packedObs,
   })
 );
 
 await executeManifest(window.adena!, manifest, {
-  expectedChainId: "onyx-1",
+  expectedChainId: "gnoland-1",
   expectedCaller: userAddress,
 });`;
 
@@ -289,10 +289,10 @@ export function DocsPage() {
                   {[
                     ["oracle_v2", `gno.land/r/${ONYX_NAMESPACE}/astrooracle/oracle_v2`, `gno.land/r/${MAINNET_NAMESPACE}/astrooracle/oracle_v2`],
                     ["por_v2", `gno.land/r/${ONYX_NAMESPACE}/astrooracle/por_v2`, `gno.land/r/${MAINNET_NAMESPACE}/astrooracle/por_v2`],
-                    ["ausd", `gno.land/r/${ONYX_NAMESPACE}/ausd/ausd`, `gno.land/r/${MAINNET_NAMESPACE}/ausd/ausd`],
-                    ["cdp_engine", `gno.land/r/${ONYX_NAMESPACE}/ausd/cdp_engine`, `gno.land/r/${MAINNET_NAMESPACE}/ausd/cdp_engine`],
-                    ["stability_pool", `gno.land/r/${ONYX_NAMESPACE}/ausd/stability_pool`, `gno.land/r/${MAINNET_NAMESPACE}/ausd/stability_pool`],
-                    ["psm", `gno.land/r/${ONYX_NAMESPACE}/ausd/psm`, `gno.land/r/${MAINNET_NAMESPACE}/ausd/psm`],
+                    ["ausd", `gno.land/r/${ONYX_NAMESPACE}/ausd_v3/ausd`, `gno.land/r/${MAINNET_NAMESPACE}/astrousd_beta/ausd`],
+                    ["cdp_engine", `gno.land/r/${ONYX_NAMESPACE}/ausd_v3/cdp_engine`, `gno.land/r/${MAINNET_NAMESPACE}/astrousd_beta/cdp_engine`],
+                    ["stability_pool", `gno.land/r/${ONYX_NAMESPACE}/ausd_v3/stability_pool`, `gno.land/r/${MAINNET_NAMESPACE}/astrousd_beta/stability_pool`],
+                    ["psm", `gno.land/r/${ONYX_NAMESPACE}/ausd_v3/psm`, `gno.land/r/${MAINNET_NAMESPACE}/astrousd_beta/psm`],
                   ].map(([name, onyx, main]) => (
                     <tr key={name} className="border-t border-slate-100">
                       <td className="px-3.5 py-2 font-semibold text-[#0B63F6]">{name}</td>

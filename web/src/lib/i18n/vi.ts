@@ -20,10 +20,15 @@ export const vi: Dictionary = {
     pendingActivation: "Chờ kích hoạt",
     refreshTip: "Làm mới dữ liệu on-chain trực tiếp",
     disconnectTip: "Nhấn để ngắt kết nối Adena",
+    networkMainnetLabel: "Gno.land Mainnet (gnoland-1)",
+    networkMainnetSub: "RPC Gno.land Mainnet trực tiếp + Ví Adena",
     networkOnyxLabel: "Onyx Testnet (onyx-1)",
     networkOnyxSub: "RPC Gno.land Onyx trực tiếp + Ví Adena",
     networkLocalLabel: "Mạng Devnet Cục Bộ (gnodev)",
     networkLocalSub: "Node cục bộ · 127.0.0.1:26657",
+    comingSoonPhase2: "Giai đoạn 2 · Chờ cầu nối",
+    branchNotActiveNote:
+      "Vay bằng GNOT bản địa đang hoạt động trực tiếp trên mạng này. Tài sản cầu nối (wETH) và PSM ibcUSDC sẽ được kích hoạt khi quỹ dự trữ cầu nối chính thức trên Gno.land Mainnet đi vào hoạt động.",
     languageLabel: "Ngôn ngữ",
     statusAwaitingActivation:
       "Các hợp đồng thông minh aUSD đang chờ kích hoạt trên {chainId}. Bạn vẫn có thể xem giá thị trường trực tiếp, kiểm tra thông số an toàn và tính thử khoản vay ngay bên dưới.",

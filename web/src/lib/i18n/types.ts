@@ -27,10 +27,14 @@ export interface Dictionary {
     pendingActivation: string;
     refreshTip: string;
     disconnectTip: string;
+    networkMainnetLabel: string;
+    networkMainnetSub: string;
     networkOnyxLabel: string;
     networkOnyxSub: string;
     networkLocalLabel: string;
     networkLocalSub: string;
+    comingSoonPhase2: string;
+    branchNotActiveNote: string;
     languageLabel: string;
     statusAwaitingActivation: string;
     statusOracleOffline: string;

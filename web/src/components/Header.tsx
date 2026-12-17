@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronDown, Globe, Languages, Laptop, LogOut, RefreshCw, Wallet } from "lucide-react";
+import { Check, ChevronDown, FlaskConical, Globe, Languages, Laptop, LogOut, RefreshCw, ShieldCheck, Wallet } from "lucide-react";
 import { MODES, useApp, type Mode } from "../lib/store";
 import { LOCALES, useI18n } from "../lib/i18n";
 import { shortAddr, compact } from "../lib/format";
 import { Badge, cx } from "./ui";
 
-const MODE_ICON: Record<Mode, typeof Globe> = { onyx: Globe, local: Laptop };
+const MODE_ICON: Record<Mode, typeof Globe> = { mainnet: ShieldCheck, onyx: FlaskConical, local: Laptop };
 
 export function Header({ onLogoClick }: { onLogoClick?: () => void }) {
   const { mode, setMode, wallet, connect, disconnect, view, loading, refresh, toast, net } = useApp();
@@ -37,6 +37,7 @@ export function Header({ onLogoClick }: { onLogoClick?: () => void }) {
 
   const curLocale = LOCALES.find((l) => l.code === locale) ?? LOCALES[0]!;
   const modeMeta: Record<Mode, { label: string; sub: string }> = {
+    mainnet: { label: t.common.networkMainnetLabel, sub: t.common.networkMainnetSub },
     onyx: { label: t.common.networkOnyxLabel, sub: t.common.networkOnyxSub },
     local: { label: t.common.networkLocalLabel, sub: t.common.networkLocalSub },
   };

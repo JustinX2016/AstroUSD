@@ -5,7 +5,7 @@ import { useApp } from "../lib/store";
 import { useI18n } from "../lib/i18n";
 import type { BranchView } from "../lib/view";
 import { compact, fmtAusd, fmtTok, pct, safeParse } from "../lib/format";
-import { AmountInput, Card, Note, PageIntro, Row, SectionTitle, Segmented, Stat, TokenIcon, cx } from "../components/ui";
+import { AmountInput, Badge, Card, Note, PageIntro, Row, SectionTitle, Segmented, Stat, TokenIcon, cx } from "../components/ui";
 
 export function StabilityPoolPage() {
   const { view } = useApp();
@@ -52,7 +52,10 @@ function PoolCard({ b, active, onClick }: { b: BranchView; active: boolean; onCl
         <div className="flex items-center gap-3">
           <TokenIcon symbol={b.preset.symbol} size={34} />
           <div>
-            <div className="font-semibold text-slate-900">{fmt(e.poolTitle, { sym: b.preset.symbol })}</div>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="font-semibold text-slate-900">{fmt(e.poolTitle, { sym: b.preset.symbol })}</div>
+              {!b.registered && <Badge tone="info">{t.common.comingSoonPhase2}</Badge>}
+            </div>
             <div className="text-xs text-slate-500">{fmt(e.poolSub, { sym: b.preset.symbol, branchId: b.preset.branchId })}</div>
           </div>
         </div>
@@ -191,7 +194,8 @@ function DepositPanel({ b }: { b: BranchView }) {
           <Row k={e.minDepositRow} v="10 aUSD" />
         </div>
       </div>
-      <div className="mt-4">
+      <div className="mt-4 space-y-2.5">
+        {!b.registered && view.deployed && <Note tone="info">{t.common.branchNotActiveNote}</Note>}
         <Note>{e.splitNote}</Note>
       </div>
       {!wallet ? (
@@ -202,15 +206,21 @@ function DepositPanel({ b }: { b: BranchView }) {
           <Wallet size={16} /> {tab === "deposit" ? e.connectToDeposit : e.connectToWithdraw}
         </button>
       ) : (
-        <button className="btn-primary mt-5 w-full !py-3" disabled={!view.deployed || a === 0n || a > balance} onClick={submit}>
+        <button
+          className="btn-primary mt-5 w-full !py-3"
+          disabled={!view.deployed || !b.registered || a === 0n || a > balance}
+          onClick={submit}
+        >
           {tab === "deposit" ? <ArrowDownToLine size={16} /> : <ArrowUpFromLine size={16} />}
           {!view.deployed
             ? fmt(t.common.awaitingDeploy, { chainId: net.chainId })
-            : a > balance
-              ? t.common.insufficientBalance
-              : tab === "deposit"
-                ? e.depositBtn
-                : e.withdrawBtn}
+            : !b.registered
+              ? t.common.comingSoonPhase2
+              : a > balance
+                ? t.common.insufficientBalance
+                : tab === "deposit"
+                  ? e.depositBtn
+                  : e.withdrawBtn}
         </button>
       )}
     </Card>

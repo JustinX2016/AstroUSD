@@ -25,6 +25,7 @@ export interface InvariantCheck {
 
 export interface BranchView {
   preset: BranchPreset;
+  registered: boolean;
   priceUsd8: bigint;
   totalCollateral: bigint;
   totalDebt: bigint;
@@ -94,6 +95,7 @@ export function emptyView(net: AUSDNetworkConfig, caller = ""): ProtocolView {
     prices: {},
     branches: net.branches.map((preset) => ({
       preset,
+      registered: preset.kind === "NATIVE_UGNOT" || Boolean(preset.tokenRealm),
       priceUsd8: 0n,
       totalCollateral: 0n,
       totalDebt: 0n,
@@ -208,11 +210,14 @@ export async function loadLiveView(client: AUSDClient, caller: string | null): P
     const rows = await Promise.all(
       net.branches.map(async (preset) => {
         const ov = branches.find((x) => x.branchId === preset.branchId);
-        const [bands, pool, pos] = await Promise.all([
-          settle(client.getRedemptionQueue(preset.branchId, 25)),
-          settle(client.getSPPool(preset.branchId)),
-          caller ? settle(client.getSPPosition(preset.branchId, caller)) : Promise.resolve(undefined),
-        ]);
+        const registered = Boolean(ov);
+        const [bands, pool, pos] = registered
+          ? await Promise.all([
+              settle(client.getRedemptionQueue(preset.branchId, 25)),
+              settle(client.getSPPool(preset.branchId)),
+              caller ? settle(client.getSPPosition(preset.branchId, caller)) : Promise.resolve(undefined),
+            ])
+          : [undefined, undefined, undefined];
         const price = ov?.priceUsd8 && ov.priceUsd8 > 0n ? ov.priceUsd8 : view.prices[preset.oracleFeedId] ?? 0n;
         const debt = ov?.totalDebtAusd ?? 0n;
         const deposits = pool?.totalDeposits ?? 0n;
@@ -225,6 +230,7 @@ export async function loadLiveView(client: AUSDClient, caller: string | null): P
               : 0n;
         return {
           preset,
+          registered,
           priceUsd8: price,
           totalCollateral: ov?.totalCollateral ?? 0n,
           totalDebt: debt,
@@ -249,7 +255,7 @@ export async function loadLiveView(client: AUSDClient, caller: string | null): P
             collGain: pos?.collateralGain ?? 0n,
             yieldGain: pos?.yieldGainAusd ?? 0n,
           },
-          porHealth: porHealth(preset.porReserveId),
+          porHealth: registered || preset.tokenRealm ? porHealth(preset.porReserveId) : null,
           mintPaused: ov?.mintPaused ?? false,
           shutdown: ov?.shutdown ?? false,
         } satisfies BranchView;

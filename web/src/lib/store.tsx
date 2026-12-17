@@ -25,18 +25,21 @@ declare global {
   }
 }
 
-export type Mode = "onyx" | "local";
+export type Mode = "mainnet" | "onyx" | "local";
 
 export const MODES: { id: Mode; label: string; sub: string }[] = [
+  { id: "mainnet", label: "Gno.land Mainnet (gnoland-1)", sub: "Live Gno.land Mainnet RPC + Adena Wallet" },
   { id: "onyx", label: "Onyx Testnet (onyx-1)", sub: "Live Gno.land Onyx RPC + Adena Wallet" },
   { id: "local", label: "Local Devnet (gnodev)", sub: "Local node · 127.0.0.1:26657" },
 ];
 
-interface OnyxDeploymentManifest {
+interface DeploymentManifest {
   chainId?: string;
   rpcUrl?: string;
   gnowebUrl?: string;
+  aggregatorUrl?: string;
   namespace?: string;
+  tokenSymbol?: string;
   realms?: {
     oracleV2?: string;
     porV2?: string;
@@ -53,6 +56,7 @@ interface OnyxDeploymentManifest {
     weth?: string;
     ibcUsdc?: string;
   };
+  branchParams?: Record<string, { minDebtAusd?: string; liqGasReserveAusd?: string }>;
 }
 
 export interface TxRequest {
@@ -94,13 +98,20 @@ interface Ctx {
 
 const AppContext = createContext<Ctx | null>(null);
 
-function resolveNetwork(mode: Mode, deployOverride: OnyxDeploymentManifest | null): AUSDNetworkConfig {
-  const base = getNetworkPreset(mode === "local" ? "local" : "onyx");
-  if (mode === "onyx" && deployOverride) {
+const MODE_STORAGE_KEY = "ausd.mode.v2";
+
+function resolveNetwork(
+  mode: Mode,
+  manifests: Partial<Record<Mode, DeploymentManifest>>
+): AUSDNetworkConfig {
+  const base = getNetworkPreset(mode);
+  const deployOverride = manifests[mode] ?? null;
+  if ((mode === "mainnet" || mode === "onyx") && deployOverride) {
     const r = deployOverride.realms ?? {};
     if (deployOverride.chainId) base.chainId = deployOverride.chainId;
     if (deployOverride.rpcUrl) base.rpcUrl = deployOverride.rpcUrl;
     if (deployOverride.gnowebUrl) base.gnowebUrl = deployOverride.gnowebUrl;
+    if (deployOverride.aggregatorUrl) base.aggregatorUrl = deployOverride.aggregatorUrl;
     if (deployOverride.namespace) base.namespace = deployOverride.namespace;
     if (r.oracleV2) base.oracleRealm = r.oracleV2;
     if (r.porV2) base.porRealm = r.porV2;
@@ -110,59 +121,82 @@ function resolveNetwork(mode: Mode, deployOverride: OnyxDeploymentManifest | nul
     if (r.stabilityPool) base.realms.stabilityPool = r.stabilityPool;
     if (r.cdpEngine) base.realms.cdpEngine = r.cdpEngine;
     if (r.psm) base.realms.psm = r.psm;
-    if (r.mockWeth) {
-      base.realms.mockWeth = r.mockWeth;
+    if (r.mockWeth !== undefined) {
+      base.realms.mockWeth = r.mockWeth || undefined;
       const weth = base.branches.find((b) => b.branchId === "weth");
       if (weth) {
         weth.tokenRealm = r.mockWeth;
-        weth.tokenRegistryKey = deployOverride.registryKeys?.weth || `${r.mockWeth}.wETH`;
+        weth.tokenRegistryKey = r.mockWeth ? deployOverride.registryKeys?.weth || `${r.mockWeth}.wETH` : "";
       }
     }
-    if (r.mockIbcUsdc) {
-      base.realms.mockIbcUsdc = r.mockIbcUsdc;
+    if (r.mockIbcUsdc !== undefined) {
+      base.realms.mockIbcUsdc = r.mockIbcUsdc || undefined;
       const usdc = base.psmAssets.find((a) => a.assetId === "ibcUSDC");
       if (usdc) {
         usdc.tokenRealm = r.mockIbcUsdc;
-        usdc.tokenRegistryKey = deployOverride.registryKeys?.ibcUsdc || `${r.mockIbcUsdc}.ibcUSDC`;
+        usdc.tokenRegistryKey = r.mockIbcUsdc ? deployOverride.registryKeys?.ibcUsdc || `${r.mockIbcUsdc}.ibcUSDC` : "";
+      }
+    }
+    if (deployOverride.branchParams) {
+      for (const b of base.branches) {
+        const bp = deployOverride.branchParams[b.branchId];
+        if (bp?.minDebtAusd) b.minDebtAusd = BigInt(bp.minDebtAusd);
+        if (bp?.liqGasReserveAusd) b.liqGasReserveAusd = BigInt(bp.liqGasReserveAusd);
       }
     }
   }
-  // Route onyx-1 RPC & AstroOracle Pull-API through same-origin proxy (Vite in dev, Nginx in prod)
+  // Route Mainnet & Onyx RPC + AstroOracle Pull-API through same-origin proxy (Vite in dev, Nginx in prod)
   // to avoid browser CORS blocks, keeping direct RPC endpoints in rpcUrls as failover.
-  if (mode === "onyx" && typeof window !== "undefined") {
-    base.rpcUrls = [base.rpcUrl, ...(base.rpcUrls ?? [])];
-    base.rpcUrl = "/api/onyx-rpc";
-    base.aggregatorUrl = "/api/pull";
+  if (typeof window !== "undefined") {
+    if (mode === "mainnet") {
+      base.rpcUrls = [base.rpcUrl, ...(base.rpcUrls ?? [])];
+      base.rpcUrl = "/api/mainnet-rpc";
+      base.aggregatorUrl = "/api/mainnet-pull";
+    } else if (mode === "onyx") {
+      base.rpcUrls = [base.rpcUrl, ...(base.rpcUrls ?? [])];
+      base.rpcUrl = "/api/onyx-rpc";
+      base.aggregatorUrl = "/api/pull";
+    }
   }
   return base;
+}
+
+async function fetchManifest(url: string): Promise<DeploymentManifest | null> {
+  try {
+    const res = await fetch(url, { headers: { Accept: "application/json" } });
+    if (!res.ok || !res.headers.get("content-type")?.includes("json")) return null;
+    const data = (await res.json()) as DeploymentManifest;
+    return data && typeof data === "object" ? data : null;
+  } catch {
+    return null;
+  }
 }
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const { t } = useI18n();
   const [mode, setModeState] = useState<Mode>(() => {
-    const saved = typeof localStorage !== "undefined" ? localStorage.getItem("ausd.mode") : null;
-    return saved === "local" ? "local" : "onyx";
+    const saved = typeof localStorage !== "undefined" ? localStorage.getItem(MODE_STORAGE_KEY) : null;
+    return saved === "onyx" || saved === "local" ? saved : "mainnet";
   });
-  const [deployManifest, setDeployManifest] = useState<OnyxDeploymentManifest | null>(null);
+  const [manifests, setManifests] = useState<Partial<Record<Mode, DeploymentManifest>>>({});
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/deployment-onyx.json", { headers: { Accept: "application/json" } })
-      .then((res) =>
-        res.ok && res.headers.get("content-type")?.includes("json")
-          ? (res.json() as Promise<OnyxDeploymentManifest>)
-          : null
-      )
-      .then((data) => {
-        if (!cancelled && data && typeof data === "object") setDeployManifest(data);
-      })
-      .catch(() => undefined);
+    Promise.all([fetchManifest("/deployment-mainnet.json"), fetchManifest("/deployment-onyx.json")]).then(
+      ([mainnet, onyx]) => {
+        if (cancelled) return;
+        const next: Partial<Record<Mode, DeploymentManifest>> = {};
+        if (mainnet) next.mainnet = mainnet;
+        if (onyx) next.onyx = onyx;
+        setManifests(next);
+      }
+    );
     return () => {
       cancelled = true;
     };
   }, []);
 
-  const net = useMemo(() => resolveNetwork(mode, deployManifest), [mode, deployManifest]);
+  const net = useMemo(() => resolveNetwork(mode, manifests), [mode, manifests]);
   const client = useMemo(() => new AUSDClient(net), [net]);
   const [live, setLive] = useState<ProtocolView | null>(null);
   const [loading, setLoading] = useState(true);
@@ -182,7 +216,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const setMode = useCallback((m: Mode) => {
     setModeState(m);
     setLive(null);
-    localStorage.setItem("ausd.mode", m);
+    localStorage.setItem(MODE_STORAGE_KEY, m);
   }, []);
 
   const caller = wallet?.address ?? "";

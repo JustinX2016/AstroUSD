@@ -20,10 +20,15 @@ export const tr: Dictionary = {
     pendingActivation: "Aktivasyon bekleniyor",
     refreshTip: "Canlı zincir durumunu yenile",
     disconnectTip: "Adena bağlantısını kesmek için tıklayın",
+    networkMainnetLabel: "Gno.land Mainnet (gnoland-1)",
+    networkMainnetSub: "Canlı Gno.land Mainnet RPC + Adena Cüzdan",
     networkOnyxLabel: "Onyx Testnet (onyx-1)",
     networkOnyxSub: "Canlı Gno.land Onyx RPC + Adena Cüzdan",
     networkLocalLabel: "Yerel Devnet (gnodev)",
     networkLocalSub: "Yerel düğüm · 127.0.0.1:26657",
+    comingSoonPhase2: "Faz 2 · Köprü bekleniyor",
+    branchNotActiveNote:
+      "Bu ağda yerel GNOT borçlanması canlıdır. Köprülenmiş teminat (wETH) ve ibcUSDC PSM, resmi Gno.land mainnet köprü rezervleri canlıya alındığında etkinleşecektir.",
     languageLabel: "Dil",
     statusAwaitingActivation:
       "aUSD akıllı sözleşmeleri {chainId} ağında aktivasyon sırasındadır. Canlı piyasa fiyatlarını, güvenlik limitlerini ve ödünç alma hesaplayıcısını hemen keşfedebilirsiniz.",

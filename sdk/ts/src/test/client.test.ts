@@ -55,7 +55,11 @@ test("network presets: onyx-1 namespace, live oracle_v2/por_v2, r/ausd/* realms"
 
   assert.equal(MAINNET_PRESET.chainId, "gnoland-1");
   assert.equal(MAINNET_PRESET.porRealm, "gno.land/r/nym-astro000/astrooracle/por_v2");
-  assert.equal(MAINNET_PRESET.realms.cdpEngine, "gno.land/r/nym-astro000/ausd/cdp_engine");
+  assert.equal(MAINNET_PRESET.realms.cdpEngine, "gno.land/r/nym-astro000/astrousd_beta/cdp_engine");
+  assert.equal(MAINNET_PRESET.realms.ausd, "gno.land/r/nym-astro000/astrousd_beta/ausd");
+  assert.equal(MAINNET_PRESET.aggregatorUrl, "https://www.astroteam.site/api/mainnet/pull");
+  assert.equal(MAINNET_PRESET.branches[0]!.minDebtAusd, 2_000_000n);
+  assert.equal(MAINNET_PRESET.branches[0]!.liqGasReserveAusd, 500_000n);
   assert.equal(MAINNET_PRESET.realms.mockWeth, undefined);
   assert.equal(MAINNET_PRESET.branches[1]!.collateralDecimals, 8);
 

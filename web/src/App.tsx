@@ -68,6 +68,7 @@ function Shell() {
   };
 
   const isEditorial = tab === "overview" || tab === "docs";
+  const ausdSym = net.realms.ausd.includes("astrousd_beta") ? "aUSDb" : "aUSD";
   const wethDec = view.branches.find((b) => b.preset.branchId === "weth")?.preset.collateralDecimals ?? 8;
 
   const claimToken = (label: string, realmPath: string | undefined, desc: string) => {
@@ -117,8 +118,10 @@ function Shell() {
             <div className="flex flex-wrap items-center gap-2 text-xs">
               {wallet ? (
                 <span className="num rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-slate-700 shadow-2xs">
-                  {fmtTok(view.wallet.ugnot, 6, 1)} GNOT · {fmtTok(view.wallet.weth, wethDec, 2)} wETH ·{" "}
-                  {fmtTok(view.wallet.ibcusdc, 6, 0)} ibcUSDC · {fmtAusd(view.wallet.ausd, 2)} aUSD
+                  {fmtTok(view.wallet.ugnot, 6, 1)} GNOT
+                  {net.realms.mockWeth ? ` · ${fmtTok(view.wallet.weth, wethDec, 2)} wETH` : ""}
+                  {net.realms.mockIbcUsdc ? ` · ${fmtTok(view.wallet.ibcusdc, 6, 0)} ibcUSDC` : ""}
+                  {` · ${fmtAusd(view.wallet.ausd, 2)} ${ausdSym}`}
                 </span>
               ) : (
                 <button

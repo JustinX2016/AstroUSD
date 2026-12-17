@@ -34,13 +34,18 @@ param(
     [string]$ChainID = "gnoland-1",
     [string]$Remote = "https://rpc.gno.land:443",
     [string]$GnoWebUrl = "https://gno.land",
+    [string]$AggregatorUrl = "https://www.astroteam.site/api/mainnet/pull",
     [string]$MaxDeposit = "100000000ugnot",
+    [string]$CallGasWanted = "60000000",
+    [string]$CallGasFee = "200000ugnot",
     [string]$GnokeyBin = "gnokey",
     [string]$GnoBin = "gno",
 
     [switch]$SkipTests,
     [switch]$StageOnly,
     [switch]$SimulateFirstOnly,
+    [switch]$Bootstrap,
+    [switch]$BootstrapOnly,
     [bool]$AllowInert = $true,
     [string[]]$Only = @()
 )
@@ -161,110 +166,114 @@ function Invoke-Native {
     }
 }
 
-if (-not $SkipTests) {
-    Write-Host "=== [1/5] Pre-flight gno test ===" -ForegroundColor Cyan
-    Push-Location $GnoRoot
-    try {
-        Invoke-Native -FilePath $GnoBin -Arguments @("test", "-v", "./p/ausd/...", "./r/ausd/...")
-    } finally {
-        Pop-Location
-    }
-} else {
-    Write-Host "=== [1/5] Skipping pre-flight gno test (-SkipTests) ===" -ForegroundColor Yellow
-}
-
-Write-Host "=== [2/5] Staging gnoland-1 workspace in $StageRoot ===" -ForegroundColor Cyan
-if (Test-Path $StageRoot) {
-    Remove-Item -Recurse -Force $StageRoot
-}
-New-Item -ItemType Directory -Force -Path $StageRoot | Out-Null
-Write-Utf8NoBom -Path (Join-Path $StageRoot "gnowork.toml") -Content "# Staged gnoland-1 deployment workspace for aUSD ($Namespace/$Prefix)`n"
-
-# 2a. Verbatim stdlib / ecosystem mirrors (p/nt/*, r/nt/grc20reg/v0, transitive p/onbloc, p/moul)
-foreach ($mirrorRoot in @("p\nt", "r\nt", "p\onbloc", "p\moul")) {
-    $srcRoot = Join-Path $GnoRoot $mirrorRoot
-    if (Test-Path $srcRoot) {
-        Get-ChildItem -Path $srcRoot -Recurse -Filter "gnomod.toml" | ForEach-Object {
-            $pkgDir = $_.Directory.FullName
-            $relDir = $pkgDir.Substring($GnoRoot.Length + 1)
-            Copy-StageDir -SourceDir $pkgDir -DestDir (Join-Path $StageRoot $relDir)
+if (-not $BootstrapOnly) {
+    if (-not $SkipTests) {
+        Write-Host "=== [1/5] Pre-flight gno test ===" -ForegroundColor Cyan
+        Push-Location $GnoRoot
+        try {
+            Invoke-Native -FilePath $GnoBin -Arguments @("test", "-v", "./p/ausd/...", "./r/ausd/...")
+        } finally {
+            Pop-Location
         }
+    } else {
+        Write-Host "=== [1/5] Skipping pre-flight gno test (-SkipTests) ===" -ForegroundColor Yellow
     }
-}
 
-# 2b. Live AstroOracle v2 + por_v2 mirrors under $OracleNamespace
-foreach ($oracleRel in @(
-    "p\astrooracle\types_v2",
-    "p\astrooracle\verifier_v2",
-    "p\astrooracle\ringbuf_v2",
-    "p\astrooracle\gnoswap_twap",
-    "r\astrooracle\oracle_v2",
-    "r\astrooracle\por_v2"
-)) {
-    $src = Join-Path $GnoRoot $oracleRel
-    if (Test-Path $src) {
-        $kind = $oracleRel.Substring(0, 1)
-        $leaf = Split-Path -Leaf $oracleRel
-        Copy-StageDir `
-            -SourceDir $src `
-            -DestDir (Join-Path $StageRoot "$kind\$OracleNamespace\astrooracle\$leaf") `
-            -Transform $RewriteAstroOracle
+    Write-Host "=== [2/5] Staging gnoland-1 workspace in $StageRoot ===" -ForegroundColor Cyan
+    if (Test-Path $StageRoot) {
+        Remove-Item -Recurse -Force $StageRoot
     }
-}
+    New-Item -ItemType Directory -Force -Path $StageRoot | Out-Null
+    Write-Utf8NoBom -Path (Join-Path $StageRoot "gnowork.toml") -Content "# Staged gnoland-1 deployment workspace for aUSD ($Namespace/$Prefix)`n"
 
-# 2c. Stage 9 core aUSD packages & realms with namespace rewrites
-foreach ($item in $AusdDag) {
-    $relWin = $item.Rel.Replace("/", "\")
-    $src = Join-Path $GnoRoot "$($item.Kind)\ausd\$relWin"
-    $dst = Join-Path $StageRoot "$($item.Kind)\$Namespace\$Prefix\$relWin"
-    Copy-StageDir -SourceDir $src -DestDir $dst -Transform $RewriteAUSD
-}
-
-# 2d. Patch staged ausd.gno token metadata ("Astro USD" / "aUSD" -> $TokenName / $TokenSymbol)
-$stagedAusdGno = Join-Path $StageRoot "r\$Namespace\$Prefix\ausd\ausd.gno"
-if (-not (Test-Path $stagedAusdGno)) {
-    throw "Staged ausd.gno not found at $stagedAusdGno"
-}
-$ausdSrcText = [System.IO.File]::ReadAllText($stagedAusdGno, $Utf8NoBom)
-$targetCall = 'grc20.NewToken("Astro USD", "aUSD", 6, seqid.ID(0), cur)'
-$replacementCall = ('grc20.NewToken("{0}", "{1}", 6, seqid.ID(0), cur)' -f $TokenName, $TokenSymbol)
-$patchedAusdText = $ausdSrcText.Replace($targetCall, $replacementCall)
-if ($patchedAusdText -eq $ausdSrcText) {
-    throw "Failed to patch staged ausd.gno token metadata (expected exact string: $targetCall)"
-}
-Write-Utf8NoBom -Path $stagedAusdGno -Content $patchedAusdText
-Write-Host ("    Patched staged ausd.gno: {0}" -f $replacementCall) -ForegroundColor Green
-
-Write-Host "=== [3/5] Scanning staged aUSD files for unrewritten import paths ===" -ForegroundColor Cyan
-$leakHits = @()
-foreach ($scanDir in @(
-    (Join-Path $StageRoot "p\$Namespace\$Prefix"),
-    (Join-Path $StageRoot "r\$Namespace\$Prefix")
-)) {
-    if (Test-Path $scanDir) {
-        Get-ChildItem -Path $scanDir -Recurse -File | ForEach-Object {
-            $content = [System.IO.File]::ReadAllText($_.FullName, $Utf8NoBom)
-            if ($content -match 'gno\.land/(p|r)/(ausd|astrooracle)/') {
-                $leakHits += "$($_.FullName): matched $($Matches[0])"
+    # 2a. Verbatim stdlib / ecosystem mirrors (p/nt/*, r/nt/grc20reg/v0, transitive p/onbloc, p/moul)
+    foreach ($mirrorRoot in @("p\nt", "r\nt", "p\onbloc", "p\moul")) {
+        $srcRoot = Join-Path $GnoRoot $mirrorRoot
+        if (Test-Path $srcRoot) {
+            Get-ChildItem -Path $srcRoot -Recurse -Filter "gnomod.toml" | ForEach-Object {
+                $pkgDir = $_.Directory.FullName
+                $relDir = $pkgDir.Substring($GnoRoot.Length + 1)
+                Copy-StageDir -SourceDir $pkgDir -DestDir (Join-Path $StageRoot $relDir)
             }
         }
     }
-}
-if ($leakHits.Count -gt 0) {
-    throw ("Unrewritten import paths detected in staged aUSD sources:`n" + ($leakHits -join "`n"))
-}
 
-Write-Host "=== [4/5] Verifying staged import graph with gno list ./... ===" -ForegroundColor Cyan
-Push-Location $StageRoot
-try {
-    Invoke-Native -FilePath $GnoBin -Arguments @("list", "./...")
-} finally {
-    Pop-Location
-}
+    # 2b. Live AstroOracle v2 + por_v2 mirrors under $OracleNamespace
+    foreach ($oracleRel in @(
+        "p\astrooracle\types_v2",
+        "p\astrooracle\verifier_v2",
+        "p\astrooracle\ringbuf_v2",
+        "p\astrooracle\gnoswap_twap",
+        "r\astrooracle\oracle_v2",
+        "r\astrooracle\por_v2"
+    )) {
+        $src = Join-Path $GnoRoot $oracleRel
+        if (Test-Path $src) {
+            $kind = $oracleRel.Substring(0, 1)
+            $leaf = Split-Path -Leaf $oracleRel
+            Copy-StageDir `
+                -SourceDir $src `
+                -DestDir (Join-Path $StageRoot "$kind\$OracleNamespace\astrooracle\$leaf") `
+                -Transform $RewriteAstroOracle
+        }
+    }
 
-if ($StageOnly) {
-    Write-Host "StageOnly complete. Staged workspace verified at: $StageRoot" -ForegroundColor Green
-    exit 0
+    # 2c. Stage 9 core aUSD packages & realms with namespace rewrites
+    foreach ($item in $AusdDag) {
+        $relWin = $item.Rel.Replace("/", "\")
+        $src = Join-Path $GnoRoot "$($item.Kind)\ausd\$relWin"
+        $dst = Join-Path $StageRoot "$($item.Kind)\$Namespace\$Prefix\$relWin"
+        Copy-StageDir -SourceDir $src -DestDir $dst -Transform $RewriteAUSD
+    }
+
+    # 2d. Patch staged ausd.gno token metadata ("Astro USD" / "aUSD" -> $TokenName / $TokenSymbol)
+    $stagedAusdGno = Join-Path $StageRoot "r\$Namespace\$Prefix\ausd\ausd.gno"
+    if (-not (Test-Path $stagedAusdGno)) {
+        throw "Staged ausd.gno not found at $stagedAusdGno"
+    }
+    $ausdSrcText = [System.IO.File]::ReadAllText($stagedAusdGno, $Utf8NoBom)
+    $targetCall = 'grc20.NewToken("Astro USD", "aUSD", 6, seqid.ID(0), cur)'
+    $replacementCall = ('grc20.NewToken("{0}", "{1}", 6, seqid.ID(0), cur)' -f $TokenName, $TokenSymbol)
+    $patchedAusdText = $ausdSrcText.Replace($targetCall, $replacementCall)
+    if ($patchedAusdText -eq $ausdSrcText) {
+        throw "Failed to patch staged ausd.gno token metadata (expected exact string: $targetCall)"
+    }
+    Write-Utf8NoBom -Path $stagedAusdGno -Content $patchedAusdText
+    Write-Host ("    Patched staged ausd.gno: {0}" -f $replacementCall) -ForegroundColor Green
+
+    Write-Host "=== [3/5] Scanning staged aUSD files for unrewritten import paths ===" -ForegroundColor Cyan
+    $leakHits = @()
+    foreach ($scanDir in @(
+        (Join-Path $StageRoot "p\$Namespace\$Prefix"),
+        (Join-Path $StageRoot "r\$Namespace\$Prefix")
+    )) {
+        if (Test-Path $scanDir) {
+            Get-ChildItem -Path $scanDir -Recurse -File | ForEach-Object {
+                $content = [System.IO.File]::ReadAllText($_.FullName, $Utf8NoBom)
+                if ($content -match 'gno\.land/(p|r)/(ausd|astrooracle)/') {
+                    $leakHits += "$($_.FullName): matched $($Matches[0])"
+                }
+            }
+        }
+    }
+    if ($leakHits.Count -gt 0) {
+        throw ("Unrewritten import paths detected in staged aUSD sources:`n" + ($leakHits -join "`n"))
+    }
+
+    Write-Host "=== [4/5] Verifying staged import graph with gno list ./... ===" -ForegroundColor Cyan
+    Push-Location $StageRoot
+    try {
+        Invoke-Native -FilePath $GnoBin -Arguments @("list", "./...")
+    } finally {
+        Pop-Location
+    }
+
+    if ($StageOnly) {
+        Write-Host "StageOnly complete. Staged workspace verified at: $StageRoot" -ForegroundColor Green
+        exit 0
+    }
+} else {
+    Write-Host "=== Skipping staging & tests (-BootstrapOnly) ===" -ForegroundColor Cyan
 }
 
 if ([string]::IsNullOrWhiteSpace($KeyName)) {
@@ -493,85 +502,116 @@ foreach ($o in $Only) {
 
 $ExistingManifestPath = Join-Path $RepoRoot "web\public\deployment-mainnet.json"
 $ExistingRecords = @{}
-if ($OnlySet.Count -gt 0 -and (Test-Path $ExistingManifestPath)) {
-    $prevManifest = ([System.IO.File]::ReadAllText($ExistingManifestPath, $Utf8NoBom)) | ConvertFrom-Json
-    if ($prevManifest -and $prevManifest.packages) {
-        foreach ($rec in $prevManifest.packages) {
+$PrevManifest = $null
+if (Test-Path $ExistingManifestPath) {
+    $PrevManifest = ([System.IO.File]::ReadAllText($ExistingManifestPath, $Utf8NoBom)) | ConvertFrom-Json
+    if ($PrevManifest -and $PrevManifest.packages) {
+        foreach ($rec in $PrevManifest.packages) {
             if ($rec.pkgPath) { $ExistingRecords[$rec.pkgPath] = $rec }
         }
     }
 }
 
-Write-Host "=== [5/5] Deploying 9 core aUSD packages (L1 -> L4) to $ChainID ($Remote) [allowInert=$AllowInert, only=$($OnlySet -join ',')] ===" -ForegroundColor Cyan
-
 $DeploymentRecords = New-Object System.Collections.Generic.List[object]
 $AllActive = $true
 
-foreach ($item in $AusdDag) {
-    $pkgPath = "gno.land/$($item.Kind)/$Namespace/$Prefix/$($item.Rel)"
-    $pkgDir  = Join-Path $StageRoot ("$($item.Kind)\$Namespace\$Prefix\" + $item.Rel.Replace("/", "\"))
-
-    if ($OnlySet.Count -gt 0 -and -not $OnlySet.Contains($item.Rel)) {
-        if ($ExistingRecords.ContainsKey($pkgPath)) {
-            $prevRec = $ExistingRecords[$pkgPath]
-            if ($prevRec.status -ne "active") { $AllActive = $false }
-            $DeploymentRecords.Add([ordered]@{
-                pkgPath = $pkgPath; level = $item.Level; kind = $item.Kind; status = $prevRec.status; height = $prevRec.height; txHash = $prevRec.txHash; gasUsed = $prevRec.gasUsed; gasFee = $prevRec.gasFee
-            })
-            Write-Host "[KEEP] L$($item.Level) preserved existing record: $pkgPath (status=$($prevRec.status), height=$($prevRec.height))" -ForegroundColor DarkGray
-        } else {
-            Write-Host "[SKIP] L$($item.Level) excluded by -Only (no prior record): $pkgPath" -ForegroundColor DarkGray
+if ($BootstrapOnly) {
+    Write-Host "=== [5/5] Verifying all 9 core aUSD packages are active on $ChainID ($Remote) ===" -ForegroundColor Cyan
+    foreach ($item in $AusdDag) {
+        $pkgPath = "gno.land/$($item.Kind)/$Namespace/$Prefix/$($item.Rel)"
+        if (-not (Test-PkgDeployed -PkgPath $pkgPath)) {
+            throw "Required package is not yet active on ${ChainID}: $pkgPath"
         }
-        continue
-    }
-
-    if (Test-PkgDeployed -PkgPath $pkgPath) {
-        Write-Host "[SKIP] L$($item.Level) already active: $pkgPath" -ForegroundColor Yellow
+        Write-Host "[ACTIVE] L$($item.Level) $pkgPath" -ForegroundColor Green
+        $prevRec = if ($ExistingRecords.ContainsKey($pkgPath)) { $ExistingRecords[$pkgPath] } else { $null }
         $DeploymentRecords.Add([ordered]@{
-            pkgPath = $pkgPath; level = $item.Level; kind = $item.Kind; status = "active"; height = 0; txHash = ""; gasUsed = 0; gasFee = $item.GasFee
+            pkgPath = $pkgPath
+            level   = $item.Level
+            kind    = $item.Kind
+            status  = "active"
+            height  = if ($prevRec) { $prevRec.height } else { 0 }
+            txHash  = if ($prevRec) { $prevRec.txHash } else { "" }
+            gasUsed = if ($prevRec) { $prevRec.gasUsed } else { 0 }
+            gasFee  = if ($prevRec -and $prevRec.gasFee) { $prevRec.gasFee } else { $item.GasFee }
         })
-        continue
     }
+} else {
+    Write-Host "=== [5/5] Deploying 9 core aUSD packages (L1 -> L4) to $ChainID ($Remote) [allowInert=$AllowInert, only=$($OnlySet -join ',')] ===" -ForegroundColor Cyan
 
-    $addArgs = @(
-        "maketx", "addpkg",
-        "-pkgpath=$pkgPath",
-        "-pkgdir=$pkgDir",
-        "-chainid=$ChainID",
-        "-remote=$Remote",
-        "-gas-fee=$($item.GasFee)",
-        "-gas-wanted=$($item.GasWanted)",
-        "-simulate=test",
-        "-broadcast"
-    )
-    if ($MaxDeposit) { $addArgs += "-max-deposit=$MaxDeposit" }
-    $addArgs += @("--", $KeyName)
+    foreach ($item in $AusdDag) {
+        $pkgPath = "gno.land/$($item.Kind)/$Namespace/$Prefix/$($item.Rel)"
+        $pkgDir  = Join-Path $StageRoot ("$($item.Kind)\$Namespace\$Prefix\" + $item.Rel.Replace("/", "\"))
 
-    Write-Host "[ADD]  L$($item.Level) $pkgPath (gas-wanted=$($item.GasWanted), gas-fee=$($item.GasFee))" -ForegroundColor Green
-    $txOut = Invoke-GnoKeyTx -TxArgs $addArgs -IsSimOnly:$false
+        if ($OnlySet.Count -gt 0 -and -not $OnlySet.Contains($item.Rel)) {
+            if ($ExistingRecords.ContainsKey($pkgPath)) {
+                $prevRec = $ExistingRecords[$pkgPath]
+                if ($prevRec.status -ne "active") { $AllActive = $false }
+                $DeploymentRecords.Add([ordered]@{
+                    pkgPath = $pkgPath; level = $item.Level; kind = $item.Kind; status = $prevRec.status; height = $prevRec.height; txHash = $prevRec.txHash; gasUsed = $prevRec.gasUsed; gasFee = $prevRec.gasFee
+                })
+                Write-Host "[KEEP] L$($item.Level) preserved existing record: $pkgPath (status=$($prevRec.status), height=$($prevRec.height))" -ForegroundColor DarkGray
+            } else {
+                Write-Host "[SKIP] L$($item.Level) excluded by -Only (no prior record): $pkgPath" -ForegroundColor DarkGray
+            }
+            continue
+        }
 
-    $txHeight = if ($txOut -match 'HEIGHT:\s*(\d+)') { [int64]$Matches[1] } else { 0 }
-    $txHash   = if ($txOut -match 'TX HASH:\s*([^\r\n]+)') { $Matches[1].Trim() } else { "" }
-    $txGas    = if ($txOut -match 'GAS USED:\s*(\d+)') { [int64]$Matches[1] } else { 0 }
+        if (Test-PkgDeployed -PkgPath $pkgPath) {
+            Write-Host "[SKIP] L$($item.Level) already active: $pkgPath" -ForegroundColor Yellow
+            $prevRec = if ($ExistingRecords.ContainsKey($pkgPath)) { $ExistingRecords[$pkgPath] } else { $null }
+            $DeploymentRecords.Add([ordered]@{
+                pkgPath = $pkgPath
+                level   = $item.Level
+                kind    = $item.Kind
+                status  = "active"
+                height  = if ($prevRec) { $prevRec.height } else { 0 }
+                txHash  = if ($prevRec) { $prevRec.txHash } else { "" }
+                gasUsed = if ($prevRec) { $prevRec.gasUsed } else { 0 }
+                gasFee  = if ($prevRec -and $prevRec.gasFee) { $prevRec.gasFee } else { $item.GasFee }
+            })
+            continue
+        }
 
-    if ($txHeight -le 0 -or [string]::IsNullOrWhiteSpace($txHash)) {
-        throw "Transaction did not return valid HEIGHT (>0) and TX HASH for $pkgPath"
-    }
+        $addArgs = @(
+            "maketx", "addpkg",
+            "-pkgpath=$pkgPath",
+            "-pkgdir=$pkgDir",
+            "-chainid=$ChainID",
+            "-remote=$Remote",
+            "-gas-fee=$($item.GasFee)",
+            "-gas-wanted=$($item.GasWanted)",
+            "-simulate=test",
+            "-broadcast"
+        )
+        if ($MaxDeposit) { $addArgs += "-max-deposit=$MaxDeposit" }
+        $addArgs += @("--", $KeyName)
 
-    Start-Sleep -Seconds 5
-    if (Test-PkgDeployed -PkgPath $pkgPath) {
-        Write-Host "[ACTIVE] L$($item.Level) $pkgPath (Height=$txHeight TX=$txHash Gas=$txGas)" -ForegroundColor Green
-        $DeploymentRecords.Add([ordered]@{
-            pkgPath = $pkgPath; level = $item.Level; kind = $item.Kind; status = "active"; height = $txHeight; txHash = $txHash; gasUsed = $txGas; gasFee = $item.GasFee
-        })
-    } elseif ($AllowInert) {
-        Write-Host "[PARKED (inert)] L$($item.Level) $pkgPath (Height=$txHeight TX=$txHash Gas=$txGas)" -ForegroundColor Cyan
-        $AllActive = $false
-        $DeploymentRecords.Add([ordered]@{
-            pkgPath = $pkgPath; level = $item.Level; kind = $item.Kind; status = "inert"; height = $txHeight; txHash = $txHash; gasUsed = $txGas; gasFee = $item.GasFee
-        })
-    } else {
-        throw "Package $pkgPath remained inert after submission and -AllowInert is false."
+        Write-Host "[ADD]  L$($item.Level) $pkgPath (gas-wanted=$($item.GasWanted), gas-fee=$($item.GasFee))" -ForegroundColor Green
+        $txOut = Invoke-GnoKeyTx -TxArgs $addArgs -IsSimOnly:$false
+
+        $txHeight = if ($txOut -match 'HEIGHT:\s*(\d+)') { [int64]$Matches[1] } else { 0 }
+        $txHash   = if ($txOut -match 'TX HASH:\s*([^\r\n]+)') { $Matches[1].Trim() } else { "" }
+        $txGas    = if ($txOut -match 'GAS USED:\s*(\d+)') { [int64]$Matches[1] } else { 0 }
+
+        if ($txHeight -le 0 -or [string]::IsNullOrWhiteSpace($txHash)) {
+            throw "Transaction did not return valid HEIGHT (>0) and TX HASH for $pkgPath"
+        }
+
+        Start-Sleep -Seconds 5
+        if (Test-PkgDeployed -PkgPath $pkgPath) {
+            Write-Host "[ACTIVE] L$($item.Level) $pkgPath (Height=$txHeight TX=$txHash Gas=$txGas)" -ForegroundColor Green
+            $DeploymentRecords.Add([ordered]@{
+                pkgPath = $pkgPath; level = $item.Level; kind = $item.Kind; status = "active"; height = $txHeight; txHash = $txHash; gasUsed = $txGas; gasFee = $item.GasFee
+            })
+        } elseif ($AllowInert) {
+            Write-Host "[PARKED (inert)] L$($item.Level) $pkgPath (Height=$txHeight TX=$txHash Gas=$txGas)" -ForegroundColor Cyan
+            $AllActive = $false
+            $DeploymentRecords.Add([ordered]@{
+                pkgPath = $pkgPath; level = $item.Level; kind = $item.Kind; status = "inert"; height = $txHeight; txHash = $txHash; gasUsed = $txGas; gasFee = $item.GasFee
+            })
+        } else {
+            throw "Package $pkgPath remained inert after submission and -AllowInert is false."
+        }
     }
 }
 
@@ -596,6 +636,128 @@ Write-Host "  stability_pool : $SPAddr"
 Write-Host "  cdp_engine     : $EngineAddr"
 Write-Host "  psm            : $PSMAddr"
 
+$BootstrappedAtUtc = if ($PrevManifest -and $PrevManifest.PSObject.Properties["bootstrappedAtUtc"]) { $PrevManifest.bootstrappedAtUtc } else { "" }
+
+if ($Bootstrap -or $BootstrapOnly) {
+    if (-not $AllActive) {
+        Write-Host "[SKIP BOOTSTRAP] Some packages are still parked inert waiting for GPAS enable. Re-run with -BootstrapOnly once active." -ForegroundColor DarkYellow
+    } else {
+        Write-Host "=== Bootstrapping mainnet aUSD realms & native 'ugnot' branch on $ChainID ===" -ForegroundColor Cyan
+
+        function Invoke-RealmCall {
+            param(
+                [string]$PkgPath,
+                [string]$Func,
+                [string[]]$CallArgs
+            )
+            $callCmd = @("maketx", "call", "-pkgpath=$PkgPath", "-func=$Func")
+            foreach ($ca in $CallArgs) { $callCmd += "-args=$ca" }
+            $callCmd += @(
+                "-chainid=$ChainID",
+                "-remote=$Remote",
+                "-gas-fee=$CallGasFee",
+                "-gas-wanted=$CallGasWanted",
+                "-simulate=test",
+                "-broadcast"
+            )
+            if ($MaxDeposit) { $callCmd += "-max-deposit=$MaxDeposit" }
+            $callCmd += @("--", $KeyName)
+
+            Write-Host "[CALL] $PkgPath.$Func($($CallArgs -join ', '))" -ForegroundColor Green
+            $null = Invoke-GnoKeyTx -TxArgs $callCmd -IsSimOnly:$false
+        }
+
+        $listArgs = @("list")
+        if ($HomeDir) { $listArgs = @("-home=$HomeDir") + $listArgs }
+        $prevPref = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
+        try {
+            $listOut = (& $GnokeyBin @listArgs 2>&1) | Out-String
+        } finally {
+            $ErrorActionPreference = $prevPref
+        }
+        if ($listOut -match ("$([regex]::Escape($KeyName))[^\r\n]*?(g1[a-z0-9]{38,})")) {
+            $DeployerAddr = $Matches[1]
+        } else {
+            throw "Could not resolve g1 address for key '$KeyName' from gnokey list."
+        }
+        Write-Host "Deployer address: $DeployerAddr" -ForegroundColor Cyan
+
+        # 1. Authorize cdp_engine & psm as aUSDb minters (idempotent)
+        foreach ($minter in @($EngineAddr, $PSMAddr)) {
+            $isMinterOut = Query-RealmEval "$AusdPath.IsMinter(`"$minter`")"
+            if ($isMinterOut -notmatch '\(true\s+bool\)') {
+                Invoke-RealmCall -PkgPath $AusdPath -Func "SetMinter" -CallArgs @($minter, "true")
+            } else {
+                Write-Host "[SKIP] Already authorized minter: $minter" -ForegroundColor Yellow
+            }
+        }
+
+        # 2. Wire stability_pool -> cdp_engine & protocol reserve (idempotent)
+        $spEngineOut = Query-RealmEval "$SPPath.EngineAddress()"
+        if ($spEngineOut -notmatch [regex]::Escape($EngineAddr)) {
+            Invoke-RealmCall -PkgPath $SPPath -Func "SetEngineAddress" -CallArgs @($EngineAddr)
+        } else {
+            Write-Host "[SKIP] stability_pool engine already set to $EngineAddr" -ForegroundColor Yellow
+        }
+        $spReserveOut = Query-RealmEval "$SPPath.ProtocolReserveAddress()"
+        if ($spReserveOut -notmatch [regex]::Escape($DeployerAddr)) {
+            Invoke-RealmCall -PkgPath $SPPath -Func "SetProtocolReserve" -CallArgs @($DeployerAddr)
+        } else {
+            Write-Host "[SKIP] stability_pool protocolReserve already set to $DeployerAddr" -ForegroundColor Yellow
+        }
+
+        # 3. Register isolated Stability Pool for native "ugnot" (no mocks on mainnet)
+        $hasUgnotSp = Query-RealmEval "$SPPath.HasPool(`"ugnot`")"
+        if ($hasUgnotSp -notmatch '\(true\s+bool\)') {
+            Invoke-RealmCall -PkgPath $SPPath -Func "RegisterPool" -CallArgs @("ugnot", "NATIVE_UGNOT", "", "6", "1000000")
+        } else {
+            Write-Host "[SKIP] stability_pool already registered: ugnot" -ForegroundColor Yellow
+        }
+
+        # 4. Configure oracle_adapter feed policies (300s maxAge, 0 override -> oracle_v2 dynamic dev, 3600s safe mode)
+        foreach ($feed in @("GNOT/USD", "ETH/USD", "USDC/USD", "ATOM/USD")) {
+            $polOut = Query-RealmEval "$AdapterPath.Policy(`"$feed`")"
+            if ($polOut -match '\(300\s+int64\)') {
+                Write-Host "[SKIP] oracle_adapter policy already configured: $feed" -ForegroundColor Yellow
+            } else {
+                Invoke-RealmCall -PkgPath $AdapterPath -Func "ConfigureFeed" -CallArgs @($feed, "300", "0", "3600")
+            }
+        }
+
+        # 5. Register native "ugnot" branch on cdp_engine (also auto-wires stability_pool.SetInterestSyncer)
+        $existingBranchesJson = Extract-QuotedString (Query-RealmEval "$EnginePath.ExportBranchesJSON()")
+        if ($existingBranchesJson -notmatch '"ugnot"') {
+            Invoke-RealmCall -PkgPath $EnginePath -Func "RegisterBranchParams" -CallArgs @(
+                "ugnot", "NATIVE_UGNOT", "GNOT", "", "6", "GNOT/USD", "",
+                "15000", "18000", "11500", "2000000", "500000",
+                "500", "50", "50", "5000", "604800", "500000000000", "21600", "50", "500"
+            )
+        } else {
+            Write-Host "[SKIP] cdp_engine branch already registered: ugnot" -ForegroundColor Yellow
+        }
+
+        # 6. Post-bootstrap verification
+        $hasSyncerOut = Query-RealmEval "$SPPath.HasInterestSyncer()"
+        if ($hasSyncerOut -notmatch '\(true\s+bool\)') {
+            throw "Post-bootstrap check failed: $SPPath.HasInterestSyncer() returned: $hasSyncerOut"
+        }
+        $branchesAfterJson = Extract-QuotedString (Query-RealmEval "$EnginePath.ExportBranchesJSON()")
+        if ($branchesAfterJson -notmatch '"ugnot"') {
+            throw "Post-bootstrap check failed: $EnginePath.ExportBranchesJSON() missing ugnot: $branchesAfterJson"
+        }
+        foreach ($invRealm in @($EnginePath, $SPPath, $PSMPath)) {
+            $invOut = Query-RealmEval "$invRealm.CheckInvariants()"
+            if ($invOut -notmatch '\((undefined|nil|<nil>)\b') {
+                throw "Post-bootstrap CheckInvariants() failed on ${invRealm}: $invOut"
+            }
+            Write-Host "[OK]   $invRealm.CheckInvariants() == nil" -ForegroundColor Green
+        }
+        Write-Host "[OK]   $SPPath.HasInterestSyncer() == true; ugnot branch active on $ChainID" -ForegroundColor Green
+        $BootstrappedAtUtc = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+    }
+}
+
 # Emit .env.mainnet (gitignored)
 $EnvPath = Join-Path $RepoRoot ".env.mainnet"
 $EnvContent = @"
@@ -605,6 +767,7 @@ AUSD_GNO_RPC=$Remote
 AUSD_NAMESPACE=$Namespace
 AUSD_PREFIX=$Prefix
 ASTROORACLE_NAMESPACE=$OracleNamespace
+ASTROORACLE_PULL_URL=$AggregatorUrl
 AUSD_TOKEN_NAME=$TokenName
 AUSD_TOKEN_SYMBOL=$TokenSymbol
 AUSD_SUBMISSION_STATUS=$(if ($AllActive) { "active" } else { "inert" })
@@ -626,17 +789,24 @@ Write-Host "Wrote $EnvPath" -ForegroundColor Green
 
 # Emit web/public/deployment-mainnet.json
 $DeployJsonPath = Join-Path $RepoRoot "web\public\deployment-mainnet.json"
+$DeployedAtUtc = if ($PrevManifest -and $PrevManifest.PSObject.Properties["deployedAtUtc"] -and $BootstrapOnly) {
+    $PrevManifest.deployedAtUtc
+} else {
+    (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+}
 $DeployManifest = [ordered]@{
     chainId          = $ChainID
     rpcUrl           = $Remote
     gnowebUrl        = $GnoWebUrl
+    aggregatorUrl    = $AggregatorUrl
     namespace        = $Namespace
     prefix           = $Prefix
     oracleNamespace  = $OracleNamespace
     tokenName        = $TokenName
     tokenSymbol      = $TokenSymbol
     submissionStatus = if ($AllActive) { "active" } else { "inert" }
-    deployedAtUtc    = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+    deployedAtUtc    = $DeployedAtUtc
+    bootstrappedAtUtc = $BootstrappedAtUtc
     realms           = [ordered]@{
         oracleV2      = $OraclePath
         porV2         = $PorPath
@@ -657,6 +827,12 @@ $DeployManifest = [ordered]@{
     }
     registryKeys     = [ordered]@{
         ausd = $AusdRegKey
+    }
+    branchParams     = [ordered]@{
+        ugnot = [ordered]@{
+            minDebtAusd       = "2000000"
+            liqGasReserveAusd = "500000"
+        }
     }
     packages         = $DeploymentRecords
 }

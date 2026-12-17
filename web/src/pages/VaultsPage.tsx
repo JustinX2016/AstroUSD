@@ -74,7 +74,9 @@ function BranchCard({ b, active, onClick }: { b: BranchView; active: boolean; on
           </div>
         </div>
         {bridged ? (
-          b.porHealth === null ? (
+          !b.registered ? (
+            <Badge tone="info">{t.common.comingSoonPhase2}</Badge>
+          ) : b.porHealth === null ? (
             <Badge tone="muted">{v.porPending}</Badge>
           ) : blocked ? (
             <Badge tone="danger" pulse>
@@ -115,8 +117,8 @@ function OpenVaultForm({ b }: { b: BranchView }) {
   const v = t.vaults;
   const dec = b.preset.collateralDecimals;
   const sym = b.preset.symbol;
-  const [collStr, setCollStr] = useState(b.preset.kind === "NATIVE_UGNOT" ? "10000" : "1");
-  const [mintStr, setMintStr] = useState(b.preset.kind === "NATIVE_UGNOT" ? "150" : "650");
+  const [collStr, setCollStr] = useState(b.preset.kind === "NATIVE_UGNOT" ? "1000" : "1");
+  const [mintStr, setMintStr] = useState(b.preset.kind === "NATIVE_UGNOT" ? "15" : "650");
   const mintTouched = useRef(false);
   const initialRate = useMemo(() => {
     const total = b.bands.reduce((s, x) => s + x.debtAusd, 0n);
@@ -178,13 +180,18 @@ function OpenVaultForm({ b }: { b: BranchView }) {
   const meterTone = icrTone(icr, b.preset.mcrBps, b.preset.ccrBps);
   const meterStatus = meterTone === "ok" ? t.common.safe : meterTone === "warn" ? t.common.caution : t.common.highRisk;
 
+  const branchReady = b.registered && (b.preset.kind === "NATIVE_UGNOT" || Boolean(b.preset.tokenRealm));
+  const minDebtDec = b.preset.minDebtAusd % 1_000_000n === 0n ? 0 : 2;
+  const gasResDec = b.preset.liqGasReserveAusd % 1_000_000n === 0n ? 0 : 2;
+
   let error: string | null = null;
   if (!view.deployed) error = fmt(t.common.awaitingDeploy, { chainId: net.chainId });
+  else if (!branchReady) error = t.common.comingSoonPhase2;
   else if (!hasPrice) error = fmt(v.waitingOracle, { feed: b.preset.oracleFeedId });
   else if (coll === 0n) error = v.enterCollateral;
   else if (wallet && coll > bal) error = fmt(v.insufficientSym, { sym });
   else if (debt < b.preset.minDebtAusd)
-    error = fmt(v.minDebtErr, { minDebt: fmtAusd(b.preset.minDebtAusd, 0), gas: fmtAusd(b.preset.liqGasReserveAusd, 0) });
+    error = fmt(v.minDebtErr, { minDebt: fmtAusd(b.preset.minDebtAusd, minDebtDec), gas: fmtAusd(b.preset.liqGasReserveAusd, gasResDec) });
   else if (icr < BigInt(b.preset.mcrBps)) error = fmt(v.icrBelowMcr, { icr: pct(icr), mcr: pct(b.preset.mcrBps, 0) });
 
   const submit = () =>
@@ -234,7 +241,12 @@ function OpenVaultForm({ b }: { b: BranchView }) {
           </div>
         }
       />
-      {blocked && (
+      {!branchReady && view.deployed && (
+        <div className="mb-4">
+          <Note tone="info">{t.common.branchNotActiveNote}</Note>
+        </div>
+      )}
+      {branchReady && blocked && (
         <div className="mb-4">
           <Note tone="danger">
             {fmt(v.porBlockedNote, {
@@ -363,7 +375,7 @@ function OpenVaultForm({ b }: { b: BranchView }) {
             tip={v.tipLiqPrice}
             v={debt > 0n ? fmtUsd8(liqPrice, 4) : "—"}
           />
-          <Row k={v.gasReserveRefund} tip={v.tipGasReserve} v={`${fmtAusd(b.preset.liqGasReserveAusd, 0)} aUSD`} />
+          <Row k={v.gasReserveRefund} tip={v.tipGasReserve} v={`${fmtAusd(b.preset.liqGasReserveAusd, gasResDec)} aUSD`} />
         </div>
       </div>
       {debt > 0n && hasPrice && (

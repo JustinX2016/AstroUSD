@@ -6,6 +6,7 @@ export const ONYX_NAMESPACE = "g1fh3ywykhh6lsfe8w35wd2jewux7v9sf2jec68x";
 export const MAINNET_NAMESPACE = "nym-astro000";
 
 export const ASTROORACLE_AGGREGATOR_URL = "https://www.astroteam.site/api/pull";
+export const ASTROORACLE_MAINNET_AGGREGATOR_URL = "https://www.astroteam.site/api/mainnet/pull";
 export const ASTROORACLE_POR_URL = "https://www.astroteam.site/api/por";
 
 /** Builds the `r/<prefix>/*` realm map for a namespace (empty namespace = gnodev local paths). */
@@ -114,6 +115,7 @@ function buildPreset(params: {
   porUrl?: string;
   wethToken?: string;
   ibcUsdcToken?: string;
+  ugnotOverrides?: Partial<BranchPreset>;
 }): AUSDNetworkConfig {
   const realms = ausdRealmsFor(params.namespace, params.withMocks, params.prefix ?? "ausd");
   const wethToken = params.wethToken ?? realms.mockWeth ?? "";
@@ -133,7 +135,7 @@ function buildPreset(params: {
     aggregatorUrl: params.aggregatorUrl,
     porUrl: params.porUrl,
     realms,
-    branches: [ugnotBranch(), wethBranch(wethToken, 8)],
+    branches: [{ ...ugnotBranch(), ...(params.ugnotOverrides ?? {}) }, wethBranch(wethToken, 8)],
     psmAssets: [ibcUsdcPsmAsset(usdcToken)],
     astroPerpUrl: `${params.gnowebUrl}/r/${params.namespace || "astroperp"}${params.namespace ? "/astroperp_v2/engine" : "/engine"}`,
     requestTimeoutMs: 8000,
@@ -161,8 +163,9 @@ export const ONYX_PRESET: AUSDNetworkConfig = buildPreset({
 });
 
 /**
- * Gno.land mainnet — `oracle_v2` and `por_v2` live under `nym-astro000`.
- * Canonical bridged token realms (Union ZK-IBC) are configured at Phase 3; until
+ * Gno.land mainnet — `oracle_v2` and `por_v2` live under `nym-astro000`,
+ * and beta aUSD realms live under `nym-astro000/astrousd_beta/*` (token aUSDb).
+ * Canonical bridged token realms (Union ZK-IBC) activate in Phase 2; until
  * then the wETH branch / PSM token realms are empty and builders refuse them.
  */
 export const MAINNET_PRESET: AUSDNetworkConfig = buildPreset({
@@ -173,11 +176,16 @@ export const MAINNET_PRESET: AUSDNetworkConfig = buildPreset({
   gnowebUrl: "https://gno.land",
   explorerUrl: "https://gnoscan.io",
   namespace: MAINNET_NAMESPACE,
+  prefix: "astrousd_beta",
   withMocks: false,
-  aggregatorUrl: ASTROORACLE_AGGREGATOR_URL,
+  aggregatorUrl: ASTROORACLE_MAINNET_AGGREGATOR_URL,
   porUrl: ASTROORACLE_POR_URL,
   wethToken: "",
   ibcUsdcToken: "",
+  ugnotOverrides: {
+    minDebtAusd: 2n * AUSD,
+    liqGasReserveAusd: 500_000n,
+  },
 });
 
 /** Local `gnodev` devnet — un-namespaced workspace paths (`gno.land/r/ausd/*`, `gno.land/r/astrooracle/*`). */

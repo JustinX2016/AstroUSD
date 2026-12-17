@@ -15,6 +15,16 @@ export default defineConfig({
     port: 5180,
     fs: { allow: [".", sdkRoot] },
     proxy: {
+      "/api/mainnet-rpc": {
+        target: "https://rpc.gno.land",
+        changeOrigin: true,
+        rewrite: (p) => p.replace(/^\/api\/mainnet-rpc/, "") || "/",
+      },
+      "/api/mainnet-pull": {
+        target: "https://www.astroteam.site",
+        changeOrigin: true,
+        rewrite: (p) => p.replace(/^\/api\/mainnet-pull/, "/api/mainnet/pull"),
+      },
       "/api/onyx-rpc": {
         target: "https://gnoland-testnet-rpc.itrocket.net",
         changeOrigin: true,

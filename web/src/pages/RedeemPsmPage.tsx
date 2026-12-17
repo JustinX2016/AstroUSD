@@ -250,7 +250,7 @@ function RedeemPanel() {
       ) : (
         <button
           className="btn-primary mt-5 w-full !py-3"
-          disabled={!view.deployed || amt === 0n || amt > view.wallet.ausd || q.feeBps > BigInt(maxFee) || b.totalDebt === 0n}
+          disabled={!view.deployed || !b.registered || amt === 0n || amt > view.wallet.ausd || q.feeBps > BigInt(maxFee) || b.totalDebt === 0n}
           onClick={() =>
             request({
               title: fmt(r.redeemTxTitle, { sym: b.preset.symbol }),
@@ -266,13 +266,15 @@ function RedeemPanel() {
         >
           {!view.deployed
             ? fmt(t.common.awaitingDeploy, { chainId: net.chainId })
-            : amt > view.wallet.ausd
-              ? r.insufficientAusd
-              : q.feeBps > BigInt(maxFee)
-                ? r.feeAboveMax
-                : b.totalDebt === 0n
-                  ? r.noActiveDebt
-                  : r.redeemBtn}
+            : !b.registered
+              ? t.common.comingSoonPhase2
+              : amt > view.wallet.ausd
+                ? r.insufficientAusd
+                : q.feeBps > BigInt(maxFee)
+                  ? r.feeAboveMax
+                  : b.totalDebt === 0n
+                    ? r.noActiveDebt
+                    : r.redeemBtn}
         </button>
       )}
     </Card>
@@ -284,6 +286,7 @@ function PsmPanel() {
   const { t, fmt } = useI18n();
   const r = t.redeem;
   const asset = view.psm.asset;
+  const psmActive = Boolean(asset.tokenRealm);
   const [dir, setDir] = useState<"in" | "out">("in");
   const [amtStr, setAmtStr] = useState("1000");
   const amt = safeParse(amtStr, dir === "in" ? asset.tokenDecimals : 6);
@@ -313,7 +316,7 @@ function PsmPanel() {
   };
 
   return (
-    <Card className="card-pad" glow={gates.swapInAllowed ? undefined : "rose"}>
+    <Card className="card-pad" glow={!psmActive || gates.swapInAllowed ? undefined : "rose"}>
       <SectionTitle
         icon={<ShieldCheck size={18} />}
         title={r.psmTitle}
@@ -382,7 +385,12 @@ function PsmPanel() {
           v={dir === "in" ? `${fmtAusd(inQ.feeOut, 4)} aUSD` : `${fmtTok(outQ.feeOut, 6, 4)} ibcUSDC`}
         />
       </div>
-      {dir === "in" && effInFee > BigInt(asset.feeInBps) && (
+      {!psmActive && (
+        <div className="mt-3">
+          <Note tone="info">{t.common.branchNotActiveNote}</Note>
+        </div>
+      )}
+      {psmActive && dir === "in" && effInFee > BigInt(asset.feeInBps) && (
         <div className="mt-3">
           <Note tone="info">
             {fmt(r.dynamicDepegFeeNote, {
@@ -392,7 +400,7 @@ function PsmPanel() {
           </Note>
         </div>
       )}
-      {dir === "in" && !gates.swapInAllowed && (
+      {psmActive && dir === "in" && !gates.swapInAllowed && (
         <div className="mt-3">
           <Note tone="danger">{r.swapBlockedNote}</Note>
         </div>
@@ -407,7 +415,7 @@ function PsmPanel() {
       ) : (
         <button
           className="btn-primary mt-4 w-full !py-3"
-          disabled={!view.deployed || amt === 0n || amt > bal || (dir === "in" && !gates.swapInAllowed)}
+          disabled={!view.deployed || !psmActive || amt === 0n || amt > bal || (dir === "in" && !gates.swapInAllowed)}
           onClick={() =>
             dir === "in"
               ? request({
@@ -432,13 +440,15 @@ function PsmPanel() {
         >
           {!view.deployed
             ? fmt(t.common.awaitingDeploy, { chainId: net.chainId })
-            : amt > bal
-              ? t.common.insufficientBalance
-              : dir === "in"
-                ? gates.swapInAllowed
-                  ? r.swapInBtn
-                  : r.swapInBlockedBtn
-                : r.swapOutBtn}
+            : !psmActive
+              ? t.common.comingSoonPhase2
+              : amt > bal
+                ? t.common.insufficientBalance
+                : dir === "in"
+                  ? gates.swapInAllowed
+                    ? r.swapInBtn
+                    : r.swapInBlockedBtn
+                  : r.swapOutBtn}
         </button>
       )}
     </Card>

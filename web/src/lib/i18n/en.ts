@@ -20,10 +20,15 @@ export const en: Dictionary = {
     pendingActivation: "Pending activation",
     refreshTip: "Refresh live on-chain state",
     disconnectTip: "Click to disconnect Adena",
+    networkMainnetLabel: "Gno.land Mainnet (gnoland-1)",
+    networkMainnetSub: "Live Gno.land Mainnet RPC + Adena Wallet",
     networkOnyxLabel: "Onyx Testnet (onyx-1)",
     networkOnyxSub: "Live Gno.land Onyx RPC + Adena Wallet",
     networkLocalLabel: "Local Devnet (gnodev)",
     networkLocalSub: "Local node · 127.0.0.1:26657",
+    comingSoonPhase2: "Phase 2 · Bridge pending",
+    branchNotActiveNote:
+      "Native GNOT borrowing is live on this network. Bridged collateral (wETH) and the ibcUSDC PSM will activate once canonical Gno.land mainnet bridge reserves go live.",
     languageLabel: "Language",
     statusAwaitingActivation:
       "aUSD smart contracts are queued for activation on {chainId}. You can still explore live market prices, safety limits, and borrowing calculators right away.",

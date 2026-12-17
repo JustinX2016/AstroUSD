@@ -20,10 +20,15 @@ export const zh: Dictionary = {
     pendingActivation: "等待激活",
     refreshTip: "刷新链上实时状态",
     disconnectTip: "点击断开 Adena 连接",
+    networkMainnetLabel: "Gno.land 主网 (gnoland-1)",
+    networkMainnetSub: "Gno.land 主网实时节点 + Adena 钱包",
     networkOnyxLabel: "Onyx 测试网 (onyx-1)",
     networkOnyxSub: "Gno.land Onyx 实时节点 + Adena 钱包",
     networkLocalLabel: "本地开发网 (gnodev)",
     networkLocalSub: "本地节点 · 127.0.0.1:26657",
+    comingSoonPhase2: "第二阶段 · 等待跨链桥",
+    branchNotActiveNote:
+      "本网络已上线原生 GNOT 借贷。跨链抵押品 (wETH) 与 ibcUSDC PSM 将在 Gno.land 主网官方跨链桥储备上线后启用。",
     languageLabel: "语言",
     statusAwaitingActivation:
       "aUSD 智能合约正在等待 {chainId} 网络激活。您现在即可浏览实时市场价格、安全限制和借贷试算工具。",
