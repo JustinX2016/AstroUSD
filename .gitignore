@@ -42,3 +42,6 @@ Thumbs.db
 .idea/
 .vscode/
 *.swp
+
+# Local-only drafts
+docs/DORAHACKS_SUBMISSION.md

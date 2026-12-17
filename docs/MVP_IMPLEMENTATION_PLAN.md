@@ -73,7 +73,7 @@ Network configuration inspection in `AstroOracle/web/public/network-config.json`
 - **Tasks:**
   1. Execute Pre-Flight Step 0 (`por_v2`) and deploy `ausd_v3` on `onyx-1`, plus Mainnet Beta (`astrousd_beta`) on `gnoland-1`.
   2. Run live `ausd-keeper`, `ausd-indexer`, `ausd-solvency`, and host the Web dApp at [https://stable.astroteam.site/](https://stable.astroteam.site/).
-  3. Complete [`PLATFORM_WHITEPAPER.md`](./PLATFORM_WHITEPAPER.md), [`SECURITY_AUDIT_CHECKLIST.md`](./SECURITY_AUDIT_CHECKLIST.md), and [`DORAHACKS_SUBMISSION.md`](./DORAHACKS_SUBMISSION.md).
+  3. Complete [`PLATFORM_WHITEPAPER.md`](./PLATFORM_WHITEPAPER.md) and [`SECURITY_AUDIT_CHECKLIST.md`](./SECURITY_AUDIT_CHECKLIST.md).
 
 ---
 

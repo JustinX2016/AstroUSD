@@ -101,8 +101,7 @@ AstroUSD/
 │   ├── ONYX_DEPLOYMENT.md           # Gno.land Onyx Testnet (onyx-1) active deployment record
 │   ├── MVP_IMPLEMENTATION_PLAN.md   # Architectural blueprint, Step 0 PoR guide & Phase 2/3 roadmap
 │   ├── SECURITY_AUDIT_CHECKLIST.md  # 7 invariants, GNO-C/H/L defense matrix & fuzz/audit proofs
-│   ├── SECURITY_AUDIT_2026-12-12.md # Pre-deploy security audit report & patch log
-│   └── DORAHACKS_SUBMISSION.md      # DoraHacks BUIDL submission & walkthrough
+│   └── SECURITY_AUDIT_2026-12-12.md # Pre-deploy security audit report & patch log
 ├── gno/                             # Gno 0.9 pure packages (p/ausd/*) & realms (r/ausd/*)
 ├── offchain/                        # Pure Go stdlib (CGO_ENABLED=0): keeper, indexer, solvency, mathfuzz
 ├── sdk/ts/                          # @ausd/sdk (TypeScript, 0 runtime deps, Adena 1-popup atomic)
@@ -136,5 +135,4 @@ npm run dev
 6. **[Security Audit Checklist (`docs/SECURITY_AUDIT_CHECKLIST.md`)](docs/SECURITY_AUDIT_CHECKLIST.md)** — Mapping of all 7 invariants, carry-forward `GNO-C1..C5` / `GNO-H1..H6` / `GNO-L6` defenses, and regression test coverage.
 7. **[Pre-Deploy Security Audit Report (`docs/SECURITY_AUDIT_2026-12-12.md`)](docs/SECURITY_AUDIT_2026-12-12.md)** — Pre-deployment audit findings and verified patches (`AUD-1` through `AUD-14` + fuzzing fixes).
 8. **[MVP Implementation Plan (`docs/MVP_IMPLEMENTATION_PLAN.md`)](docs/MVP_IMPLEMENTATION_PLAN.md)** — Step 0 `por_v2` setup, cross-project code reuse map (`AstroOracle`, `AstroPerpetual`, `AstroLock`), milestone history, and Phase 2/3 roadmap.
-9. **[DoraHacks BUIDL Submission (`docs/DORAHACKS_SUBMISSION.md`)](docs/DORAHACKS_SUBMISSION.md)** — Complete hackathon submission summary, verified 4-stack scorecard, live Mainnet & Onyx links, and protocol walkthrough.
-10. **[Off-Chain Go Services (`offchain/README.md`)](offchain/README.md)** · **[TypeScript SDK (`sdk/ts/README.md`)](sdk/ts/README.md)** — Service flags, endpoints, and `@ausd/sdk` Adena 1-popup usage.
+9. **[Off-Chain Go Services (`offchain/README.md`)](offchain/README.md)** · **[TypeScript SDK (`sdk/ts/README.md`)](sdk/ts/README.md)** — Service flags, endpoints, and `@ausd/sdk` Adena 1-popup usage.
