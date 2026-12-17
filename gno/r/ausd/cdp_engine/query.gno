@@ -300,8 +300,8 @@ func ExportRateCurveJSON(branchID string, bandBps uint64) string {
 		v := raw.(*types.Vault)
 		bucket := (v.AnnualRateBps / bandBps) * bandBps
 		k := pad6(bucket)
-		if cur := buckets.Get(k); cur != nil {
-			agg := cur.(*bandAgg)
+		if existing := buckets.Get(k); existing != nil {
+			agg := existing.(*bandAgg)
 			agg.debt, _ = fp.AddU64(agg.debt, v.PrincipalDebt)
 			agg.count++
 		} else {

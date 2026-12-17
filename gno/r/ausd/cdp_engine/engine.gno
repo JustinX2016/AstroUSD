@@ -726,14 +726,14 @@ func TopUpProtocolReserve(cur realm, amount uint64) {
 }
 
 // SetBranchDebtCap updates the branch debt cap (admin only).
-func SetBranchDebtCap(cur realm, branchID string, cap uint64) {
+func SetBranchDebtCap(cur realm, branchID string, debtCap uint64) {
 	assertAdmin(cur)
 	rec := mustGetBranch(branchID)
-	if cap < rec.Config.MinDebtAusd {
+	if debtCap < rec.Config.MinDebtAusd {
 		panic(types.ErrInvalidConfig)
 	}
-	rec.Config.DebtCapAusd = cap
-	chain.Emit("BranchDebtCapSet", "branch_id", branchID, "debt_cap_ausd", strconv.FormatUint(cap, 10))
+	rec.Config.DebtCapAusd = debtCap
+	chain.Emit("BranchDebtCapSet", "branch_id", branchID, "debt_cap_ausd", strconv.FormatUint(debtCap, 10))
 }
 
 // EmergencyPause pauses debt expansion globally (admin or guardian).

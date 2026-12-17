@@ -231,13 +231,13 @@ func SetMinter(cur realm, minter address, allowed bool) {
 
 // SetGlobalDebtCap updates the total supply ceiling (admin only). A cap below the
 // current supply only blocks future mints; it never affects existing balances.
-func SetGlobalDebtCap(cur realm, cap uint64) {
+func SetGlobalDebtCap(cur realm, debtCap uint64) {
 	assertAdmin(cur)
-	if cap > maxInt64 {
+	if debtCap > maxInt64 {
 		panic(types.ErrInvalidConfig)
 	}
-	globalDebtCap = cap
-	chain.Emit("AusdGlobalDebtCapSet", "cap", strconv.FormatUint(cap, 10))
+	globalDebtCap = debtCap
+	chain.Emit("AusdGlobalDebtCapSet", "cap", strconv.FormatUint(debtCap, 10))
 }
 
 // SetMintPaused pauses (admin or guardian) or unpauses (admin only) minting.

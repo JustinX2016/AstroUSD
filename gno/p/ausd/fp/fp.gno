@@ -400,11 +400,11 @@ func U128String(x types_v2.U128) string {
 	}
 	const chunkBase uint64 = 1_000_000_000
 	var chunks []uint64
-	cur := x
-	for !cur.IsZero() {
-		q, r := cur.Div64(chunkBase)
+	rem := x
+	for !rem.IsZero() {
+		q, r := rem.Div64(chunkBase)
 		chunks = append(chunks, r)
-		cur = q
+		rem = q
 	}
 	var b strings.Builder
 	b.WriteString(strconv.FormatUint(chunks[len(chunks)-1], 10))
