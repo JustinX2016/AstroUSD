@@ -231,7 +231,7 @@ export const vi: Dictionary = {
       ],
     },
     cta: {
-      title: "Sẵn sàng trải nghiệm aUSD trên Onyx Testnet?",
+      title: "Sẵn sàng trải nghiệm aUSD trên Gno.land?",
       bodyPrefix: "Kết nối Ví Adena vào mạng ",
       bodySuffix: ", nhận token thử nghiệm miễn phí từ vòi tích hợp và mở kho vay đầu tiên chỉ với một lần xác nhận.",
       btnVaults: "Mở Kho Vay",
@@ -323,7 +323,7 @@ export const vi: Dictionary = {
     myVaults: "Kho của tôi",
     myVaultsSubConnected: "Ví {addr}",
     myVaultsSubDisconnected: "Kết nối Ví Adena để xem và quản lý kho vay của bạn",
-    connectPrompt: "Kết nối Ví Adena trên Onyx Testnet để xem các kho đang mở.",
+    connectPrompt: "Kết nối Ví Adena để xem các kho đang mở.",
     noOpenVaults: "Ví này chưa có kho vay nào — hãy mở kho đầu tiên bằng bảng tính bên trái.",
     awaitingOnyx: "Danh sách kho sẽ hiển thị ngay khi hợp đồng được kích hoạt trên mạng.",
     enableDelegate: "Bật Trợ Lý Lãi Tự Động",

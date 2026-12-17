@@ -232,7 +232,7 @@ export const en: Dictionary = {
       ],
     },
     cta: {
-      title: "Ready to try aUSD on Onyx Testnet?",
+      title: "Ready to use aUSD on Gno.land?",
       bodyPrefix: "Connect your Adena Wallet on ",
       bodySuffix: ", claim free testnet tokens from the built-in faucets, and open your first vault in one quick confirmation.",
       btnVaults: "Launch Vaults",
@@ -324,7 +324,7 @@ export const en: Dictionary = {
     myVaults: "My vaults",
     myVaultsSubConnected: "Wallet {addr}",
     myVaultsSubDisconnected: "Connect Adena Wallet to view and manage your open vaults",
-    connectPrompt: "Connect Adena on Onyx Testnet to see your open vaults.",
+    connectPrompt: "Connect Adena Wallet to see your open vaults.",
     noOpenVaults: "No open vaults on this address yet — use the calculator on the left to open one.",
     awaitingOnyx: "Vaults will load once the contracts activate on this network.",
     enableDelegate: "Enable Auto-Rate Assistant",

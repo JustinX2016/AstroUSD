@@ -323,6 +323,7 @@ function PsmPanel() {
         sub={r.psmSub}
         right={
           <div className="flex items-center gap-2">
+            {!psmActive && <Badge tone="info">{t.common.comingSoonPhase2}</Badge>}
             {net.realms.mockIbcUsdc && wallet && (
               <button type="button" onClick={claimUsdcFaucet} className="btn-ghost !px-2.5 !py-1 text-xs">
                 <Droplets size={12} /> {t.nav.usdcFaucet}
@@ -339,18 +340,20 @@ function PsmPanel() {
           </div>
         }
       />
-      <div className="grid grid-cols-2 gap-2.5">
-        {gates.gates.map((g) => {
-          const gateLabels: Record<string, string> = {
-            paused: r.gateActive,
-            por: r.gateReserve,
-            depeg: r.gatePrice,
-            supplyCap: r.gateCap,
-            hardCap: r.gateHardCap,
-          };
-          return <GateLight key={g.id} ok={g.ok} label={gateLabels[g.id] ?? g.label} detail={g.detail} />;
-        })}
-      </div>
+      {psmActive && (
+        <div className="grid grid-cols-2 gap-2.5">
+          {gates.gates.map((g) => {
+            const gateLabels: Record<string, string> = {
+              paused: r.gateActive,
+              por: r.gateReserve,
+              depeg: r.gatePrice,
+              supplyCap: r.gateCap,
+              hardCap: r.gateHardCap,
+            };
+            return <GateLight key={g.id} ok={g.ok} label={gateLabels[g.id] ?? g.label} detail={g.detail} />;
+          })}
+        </div>
+      )}
       <div className="mt-4">
         <div className="mb-1 flex justify-between text-xs">
           <span className="label">{r.psmUsage}</span>
@@ -405,7 +408,11 @@ function PsmPanel() {
           <Note tone="danger">{r.swapBlockedNote}</Note>
         </div>
       )}
-      {!wallet ? (
+      {!psmActive ? (
+        <button className="btn-primary mt-4 w-full !py-3" disabled>
+          {t.common.comingSoonPhase2}
+        </button>
+      ) : !wallet ? (
         <button
           className="btn-primary mt-4 w-full !py-3"
           onClick={() => connect().catch((e: Error) => toast({ kind: "error", title: "Adena", detail: e.message }))}

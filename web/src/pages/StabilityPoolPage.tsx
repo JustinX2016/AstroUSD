@@ -198,7 +198,11 @@ function DepositPanel({ b }: { b: BranchView }) {
         {!b.registered && view.deployed && <Note tone="info">{t.common.branchNotActiveNote}</Note>}
         <Note>{e.splitNote}</Note>
       </div>
-      {!wallet ? (
+      {!b.registered ? (
+        <button className="btn-primary mt-5 w-full !py-3" disabled>
+          {t.common.comingSoonPhase2}
+        </button>
+      ) : !wallet ? (
         <button
           className="btn-primary mt-5 w-full !py-3"
           onClick={() => connect().catch((err: Error) => toast({ kind: "error", title: "Adena", detail: err.message }))}

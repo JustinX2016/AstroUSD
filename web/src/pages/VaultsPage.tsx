@@ -394,7 +394,11 @@ function OpenVaultForm({ b }: { b: BranchView }) {
         </div>
       )}
 
-      {!wallet ? (
+      {!branchReady ? (
+        <button className="btn-primary mt-5 w-full !py-3 text-base" disabled>
+          {t.common.comingSoonPhase2}
+        </button>
+      ) : !wallet ? (
         <button
           className="btn-primary mt-5 w-full !py-3 text-base"
           onClick={() => connect().catch((e: Error) => toast({ kind: "error", title: "Adena", detail: e.message }))}
